@@ -145,7 +145,7 @@ public class PhotoViewerActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == 51 && res == RESULT_OK) removed();
+        if (req == 51 && res == RESULT_OK) { Toast.makeText(this, "Moved to the Bin (Photos → 🗑 Bin, kept 30 days)", Toast.LENGTH_LONG).show(); removed(); }
     }
 
     /** An image you can pinch, double-tap and drag; swipes change the photo when not zoomed in. */

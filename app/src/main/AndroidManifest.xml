@@ -63,6 +63,7 @@
         <activity android:name=".PhotoViewerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
         <activity android:name=".PhotoEditorActivity" android:exported="false" />
         <activity android:name=".CollageActivity" android:exported="false" />
+        <activity android:name=".BinActivity" android:exported="false" />
         <activity android:name=".AudioEditorActivity" android:exported="false" />
         <activity
             android:name=".EditorActivity"

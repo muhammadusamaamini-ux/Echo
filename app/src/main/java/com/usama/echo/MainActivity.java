@@ -694,6 +694,9 @@ public class MainActivity extends Activity {
         }));
         actions.addView(sortF, chipMargin());
         actions.addView(filt, chipMargin());
+        TextView bin = Ui.pill(this, "🗑 Bin", false); // deleted videos and photos (restore or delete forever)
+        bin.setOnClickListener(v -> startActivity(new Intent(this, BinActivity.class)));
+        actions.addView(bin, chipMargin());
         hs.addView(actions);
         page.addView(hs);
         videoStatus = Ui.text(this, "", 14, Ui.SUB, false);

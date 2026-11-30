@@ -71,6 +71,11 @@ public class PhotosActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Ui.dp(this, 8);
         actions.addView(edit, lp);
+        TextView bin = Ui.pill(this, "🗑 Bin", false);
+        bin.setOnClickListener(v -> startActivity(new Intent(this, BinActivity.class)));
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpb.leftMargin = Ui.dp(this, 8);
+        actions.addView(bin, lpb);
         if (folder != null) {
             selectBtn = Ui.pill(this, "Select", false);
             selectBtn.setOnClickListener(v -> setSelecting(!selecting));
@@ -316,7 +321,7 @@ public class PhotosActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_DELETE && res == RESULT_OK) {
-            Toast.makeText(this, (pendingDelete == null ? 0 : pendingDelete.size()) + " moved to the bin", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, (pendingDelete == null ? 0 : pendingDelete.size()) + " moved to the Bin (Photos → 🗑 Bin, kept 30 days)", Toast.LENGTH_LONG).show();
             setSelecting(false);
             load();
         } else if (req == 41 && res == RESULT_OK && data != null && data.getData() != null) {

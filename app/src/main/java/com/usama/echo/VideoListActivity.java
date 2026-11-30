@@ -202,7 +202,8 @@ public class VideoListActivity extends Activity {
     private void videoDeleted() {
         if (pendingDelete == null) return;
         if (all != null) all.remove(pendingDelete);
-        android.widget.Toast.makeText(this, (android.os.Build.VERSION.SDK_INT >= 30 ? "Moved to the bin: " : "Deleted: ") + pendingDelete.title, android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, android.os.Build.VERSION.SDK_INT >= 30
+                ? "Moved to the Bin (Videos → 🗑 Bin, kept 30 days): " + pendingDelete.title : "Deleted: " + pendingDelete.title, android.widget.Toast.LENGTH_LONG).show();
         pendingDelete = null;
         show();
     }
@@ -225,7 +226,8 @@ public class VideoListActivity extends Activity {
         m.getMenu().add(0, 6, 2, "For WhatsApp Status");
         m.getMenu().add(0, 3, 2, "Share");
         m.getMenu().add(0, 4, 3, "Details");
-        m.getMenu().add(0, 7, 4, "Delete (move to bin)");
+        m.getMenu().add(0, 7, 4, "Delete (move to Bin)");
+        m.getMenu().add(0, 8, 5, "Open the Bin");
         m.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 1: VideoPlayerActivity.play(this, videos, i); break;
@@ -240,6 +242,7 @@ public class VideoListActivity extends Activity {
                     startActivity(Intent.createChooser(s, "Share video"));
                     break;
                 case 7: deleteVideo(v); break;
+                case 8: startActivity(new Intent(this, BinActivity.class)); break;
                 case 4:
                     new AlertDialog.Builder(this).setTitle(v.title)
                             .setMessage("Folder: " + v.folder + "\nLength: " + Ui.time(v.duration)
