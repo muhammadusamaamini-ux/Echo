@@ -173,9 +173,9 @@ public class VideoListActivity extends Activity {
     private void deleteVideo(Videos.Video v) {
         Uri u = Uri.parse(v.uri);
         pendingDelete = v;
-        if (android.os.Build.VERSION.SDK_INT >= 30) { // Android shows its own "Allow Echo to delete this video?"
+        if (android.os.Build.VERSION.SDK_INT >= 30) { // Android asks "Allow Echo to move this video to the bin?"; it can be restored from the bin
             try {
-                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), java.util.Collections.singletonList(u));
+                android.app.PendingIntent pi = android.provider.MediaStore.createTrashRequest(getContentResolver(), java.util.Collections.singletonList(u), true);
                 startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
             } catch (Exception e) {
                 android.widget.Toast.makeText(this, "Couldn't delete this video", android.widget.Toast.LENGTH_LONG).show();
@@ -183,7 +183,7 @@ public class VideoListActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this).setTitle("Delete this video?")
-                .setMessage(v.title + "\n\nIt will be deleted from your phone. This can't be undone.")
+                .setMessage(v.title + "\n\nThis Android version has no bin, so it will be deleted from your phone for good.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (d, w) -> {
                     try {
@@ -202,7 +202,7 @@ public class VideoListActivity extends Activity {
     private void videoDeleted() {
         if (pendingDelete == null) return;
         if (all != null) all.remove(pendingDelete);
-        android.widget.Toast.makeText(this, "Deleted: " + pendingDelete.title, android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, (android.os.Build.VERSION.SDK_INT >= 30 ? "Moved to the bin: " : "Deleted: ") + pendingDelete.title, android.widget.Toast.LENGTH_SHORT).show();
         pendingDelete = null;
         show();
     }
@@ -225,7 +225,7 @@ public class VideoListActivity extends Activity {
         m.getMenu().add(0, 6, 2, "For WhatsApp Status");
         m.getMenu().add(0, 3, 2, "Share");
         m.getMenu().add(0, 4, 3, "Details");
-        m.getMenu().add(0, 7, 4, "Delete from phone");
+        m.getMenu().add(0, 7, 4, "Delete (move to bin)");
         m.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 1: VideoPlayerActivity.play(this, videos, i); break;
