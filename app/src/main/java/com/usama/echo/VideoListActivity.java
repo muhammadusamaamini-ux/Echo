@@ -166,6 +166,56 @@ public class VideoListActivity extends Activity {
         show(); // the filter may have changed on another screen
     }
 
+    // ---------- deleting a video (from the phone itself) ----------
+    private static final int REQ_DELETE = 81;
+    private Videos.Video pendingDelete;
+
+    private void deleteVideo(Videos.Video v) {
+        Uri u = Uri.parse(v.uri);
+        pendingDelete = v;
+        if (android.os.Build.VERSION.SDK_INT >= 30) { // Android shows its own "Allow Echo to delete this video?"
+            try {
+                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), java.util.Collections.singletonList(u));
+                startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+            } catch (Exception e) {
+                android.widget.Toast.makeText(this, "Couldn't delete this video", android.widget.Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Delete this video?")
+                .setMessage(v.title + "\n\nIt will be deleted from your phone. This can't be undone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (d, w) -> {
+                    try {
+                        if (getContentResolver().delete(u, null, null) > 0) videoDeleted();
+                        else android.widget.Toast.makeText(this, "Couldn't delete this video", android.widget.Toast.LENGTH_LONG).show();
+                    } catch (SecurityException se) {
+                        if (android.os.Build.VERSION.SDK_INT >= 29 && se instanceof android.app.RecoverableSecurityException) {
+                            try {
+                                startIntentSenderForResult(((android.app.RecoverableSecurityException) se).getUserAction().getActionIntent().getIntentSender(), REQ_DELETE + 1, null, 0, 0, 0);
+                            } catch (Exception ignored) { }
+                        } else android.widget.Toast.makeText(this, "Couldn't delete this video", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private void videoDeleted() {
+        if (pendingDelete == null) return;
+        if (all != null) all.remove(pendingDelete);
+        android.widget.Toast.makeText(this, "Deleted: " + pendingDelete.title, android.widget.Toast.LENGTH_SHORT).show();
+        pendingDelete = null;
+        show();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_DELETE && res == RESULT_OK) videoDeleted(); // Android deleted it
+        else if (req == REQ_DELETE + 1 && res == RESULT_OK && pendingDelete != null) { // allowed now: delete it
+            try { getContentResolver().delete(Uri.parse(pendingDelete.uri), null, null); videoDeleted(); } catch (Exception ignored) { }
+        }
+    }
+
     private void menu(View anchor, int i) {
         Videos.Video v = videos.get(i);
         PopupMenu m = new PopupMenu(this, anchor);
@@ -175,6 +225,7 @@ public class VideoListActivity extends Activity {
         m.getMenu().add(0, 6, 2, "For WhatsApp Status");
         m.getMenu().add(0, 3, 2, "Share");
         m.getMenu().add(0, 4, 3, "Details");
+        m.getMenu().add(0, 7, 4, "Delete from phone");
         m.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 1: VideoPlayerActivity.play(this, videos, i); break;
@@ -188,6 +239,7 @@ public class VideoListActivity extends Activity {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(Intent.createChooser(s, "Share video"));
                     break;
+                case 7: deleteVideo(v); break;
                 case 4:
                     new AlertDialog.Builder(this).setTitle(v.title)
                             .setMessage("Folder: " + v.folder + "\nLength: " + Ui.time(v.duration)

@@ -204,7 +204,19 @@ function videoMenu(e, vs, i) {
     ['Edit video', () => go('veditor', { files: [v.path] })],
     ['Edit its sound (audio editor)', () => go('aeditor', { files: [v.path] })],
     ['Show in folder', () => api.showInFolder(v.path)],
+    '-',
+    ['Delete…', () => deleteVideo(v)],
   ]);
+}
+
+/** Deletes a video from the PC (it goes to the Recycle Bin, so it can be got back). */
+async function deleteVideo(v) {
+  if (!await confirmBox('Delete this video?', v.name + '\n\nIt goes to the Recycle Bin, so you can get it back from there.', 'Delete')) return;
+  if (!await api.trashFile(v.path)) { toast('Couldn\'t delete this video'); return; }
+  if (VIDS) VIDS = VIDS.filter((x) => x.path !== v.path);
+  if (L.videoResume) delete L.videoResume[v.path];
+  toast('Deleted: ' + v.name);
+  refreshView();
 }
 
 async function addVideoFolder() {
