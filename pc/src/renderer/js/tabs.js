@@ -23,7 +23,8 @@ function tabTitle(t) {
     case 'folder': case 'youtube': return (playlist(a) || {}).name || 'Folder';
     case 'videos': return a && a.folder ? a.folder.split(/[\\/]/).pop() : 'Videos';
     case 'veditor': return 'Video editor';
-    case 'photos': return a && a.folder ? a.folder.split(/[\\/]/).pop() : 'Photos';
+    case 'gallery': return 'Photos';
+    case 'photos': return a && a.folder ? a.folder.split(/[\\/]/).pop() : 'Albums';
     case 'photo': return (a && a.list && a.list[a.i] && a.list[a.i].name) || 'Photo';
     case 'peditor': return 'Photo editor';
     case 'collage': return 'Collage';
@@ -34,7 +35,7 @@ function tabTitle(t) {
   }
 }
 const TAB_ICONS = { home: 'home', search: 'search', library: 'library', songs: 'music', folder: 'folder', youtube: 'yt', ytweb: 'yt',
-  videos: 'movie', video: 'movie', veditor: 'cut', aeditor: 'wave', photos: 'image', photo: 'image', peditor: 'image', collage: 'grid' };
+  videos: 'movie', video: 'movie', veditor: 'cut', aeditor: 'wave', gallery: 'image', photos: 'folder', photo: 'image', peditor: 'image', collage: 'grid' };
 
 function renderTabBar() {
   const bar = $('#tabbar');
@@ -170,7 +171,7 @@ function switchTab(id) {
 
 /** A new tab (Home unless told otherwise), next to the current one. */
 function newTab(nav) {
-  const t = makeTab(nav || { view: 'home', arg: null });
+  const t = makeTab(nav || { view: startView(), arg: null });
   const i = TABS.list.indexOf(activeTab());
   TABS.list.splice(i < 0 ? TABS.list.length : i + 1, 0, t);
   switchTab(t.id);
@@ -235,7 +236,9 @@ function cycleTab(d) {
 }
 
 // the first tab
-(() => { const t = makeTab({ view: 'home', arg: null }); TABS.list.push(t); TABS.active = t.id; })();
+(() => { const t = makeTab({ view: startView(), arg: null }); TABS.list.push(t); TABS.active = t.id; })();
+/** Where Echo opens (and new tabs start): Photos, Albums or Music (Home). */
+function startView() { try { return (L.prefs && L.prefs.startView) || 'gallery'; } catch (e) { return 'gallery'; } }
 
 // links YouTube opens "in a new tab" (Ctrl+click, middle-click) become Echo tabs
 api.onWebNewTab((url) => newTab({ view: 'ytweb', arg: url }));

@@ -9,9 +9,20 @@ async function scanPhotos(force) {
   if (PICS && !force) return PICS;
   const sys = await api.info();
   const dirs = L.photoDirs.length ? L.photoDirs : [sys.pictures, sys.desktop, sys.downloads];
-  PICS = await api.scanImages(dirs);
+  PICS = (await api.scanImages(dirs)) || [];
   return PICS;
 }
+
+/** Photos and videos together (videos carry video: true), like a phone's gallery. */
+async function scanMedia(force) {
+  const [pics, vids] = await Promise.all([scanPhotos(force), scanVideos(force)]);
+  const seen = new Set();
+  const out = [];
+  for (const p of pics) if (!seen.has(p.path)) { seen.add(p.path); out.push(p); }
+  for (const v of vids) if (!seen.has(v.path)) { seen.add(v.path); out.push(Object.assign(v, { video: true })); }
+  return out;
+}
+const isCameraFolder = (fp) => /camera|dcim|screenshots|screen recordings/i.test(fp || '');
 
 const PHOTO_SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name (A–Z)'], ['nameDesc', 'Name (Z–A)'],
   ['biggest', 'Size (largest first)'], ['smallest', 'Size (smallest first)']];
@@ -40,35 +51,42 @@ function thumbImg(p) {
 
 function photosView(arg) {
   const folderPath = arg && arg.folder;
-  if (folderPath) main.appendChild(el('div.crumbs', el('a', { onclick: () => go('photos') }, 'Photos')));
+  if (folderPath) main.appendChild(el('div.crumbs', el('a', { onclick: () => go('photos') }, 'Albums')));
   const selBtn = folderPath ? el('button.btn' + (PSEL.on ? '.on' : ''), { onclick: () => { PSEL.on = !PSEL.on; PSEL.paths.clear(); refreshView(); } }, PSEL.on ? 'Done' : 'Select') : null;
-  main.appendChild(head(folderPath ? folderPath.split(/[\\/]/).pop() : 'Photos',
+  main.appendChild(head(folderPath ? folderPath.split(/[\\/]/).pop() : 'Albums',
     folderPath ? sortButton('p:' + folderPath, PHOTO_SORTS, 'newest') : sortButton('pfolders', PFOLDER_SORTS, 'name'),
     selBtn,
     folderPath ? null : el('button.btn', { onclick: addPhotoFolder }, '+ Photo folder'),
-    el('button.btn', { title: 'Look for new photos', onclick: () => { PICS = null; refreshView(); } }, '↻'),
+    el('button.btn', { title: 'Look for new photos and videos', onclick: () => { PICS = null; VIDS = null; refreshView(); } }, '↻'),
+    folderPath ? null : el('button.btn', { title: 'Video folders, with filter and network streams', onclick: () => go('videos') }, 'Videos by folder'),
     el('button.btn', { onclick: openPhotoFiles }, 'Open photo'),
     el('button.btn', { onclick: () => go('peditor') }, '✏ Edit a photo'),
     el('button.btn.primary', { onclick: () => go('collage') }, '▦ Make a collage')));
-  const box = el('div', el('div.empty', 'Looking for photos…'));
+  const box = el('div', el('div.empty', 'Looking for photos and videos…'));
   main.appendChild(box);
-  scanPhotos(false).then((pics) => {
+  scanMedia(false).then((pics) => {
     if (NAV.view !== 'photos') return;
     box.innerHTML = '';
     if (!folderPath) {
       const groups = new Map();
       for (const p of pics) { if (!groups.has(p.folderPath)) groups.set(p.folderPath, []); groups.get(p.folderPath).push(p); }
-      box.appendChild(el('div.sub', { style: { marginBottom: '14px' } }, `${plural(pics.length, 'photo')} in ${plural(groups.size, 'folder')} · looking in: `,
+      const nv = pics.filter((p) => p.video).length;
+      box.appendChild(el('div.sub', { style: { marginBottom: '14px' } }, `${plural(pics.length - nv, 'photo')} and ${plural(nv, 'video')} in ${plural(groups.size, 'album')} · photos from: `,
         ...(L.photoDirs.length ? L.photoDirs.map((d, i) => el('span', i ? ', ' : '', el('a', { style: { color: 'var(--glow)', cursor: 'pointer' }, title: 'Right-click to stop looking here',
           oncontextmenu: (e) => menu(e, [['Stop looking in this folder', () => { L.photoDirs.splice(i, 1); save(); PICS = null; refreshView(); }]]) }, d)))
           : ['your Pictures, Desktop and Downloads folders'])));
       if (!pics.length) { box.appendChild(el('div.empty', 'No photos found. Use "+ Photo folder" to choose where your photos are.')); return; }
       const wrap = el('div.cards.photo');
-      for (const [fp, ps] of sortVideoFolders([...groups.entries()], getSort('pfolders', 'name'))) {
-        const newest = ps.slice().sort((a, b) => b.mtime - a.mtime)[0];
+      const sorted = sortVideoFolders([...groups.entries()], getSort('pfolders', 'name'));
+      sorted.sort((a, b) => (isCameraFolder(b[0]) ? 1 : 0) - (isCameraFolder(a[0]) ? 1 : 0)); // camera folders first, like a gallery
+      for (const [fp, ps] of sorted) {
+        const newest = ps.filter((p) => !p.video).sort((a, b) => b.mtime - a.mtime)[0] || ps[0];
+        const art = el('div.art', newest.video ? null : thumbImg(newest));
+        if (newest.video) lazyThumb(art, newest, true);
+        const nv2 = ps.filter((p) => p.video).length, np = ps.length - nv2;
         wrap.appendChild(el('div.card', { onclick: () => go('photos', { folder: fp }) },
-          el('div.art-wrap', el('div.art', thumbImg(newest))), el('div.name', fp.split(/[\\/]/).pop()),
-          el('div.meta', plural(ps.length, 'photo') + ' · ' + fp)));
+          el('div.art-wrap', art), el('div.name', fp.split(/[\\/]/).pop()),
+          el('div.meta', [np ? plural(np, 'photo') : '', nv2 ? plural(nv2, 'video') : ''].filter(Boolean).join(' · ') + ' · ' + fp)));
       }
       box.appendChild(wrap);
       return;
@@ -84,6 +102,13 @@ function photoGrid(ps) {
   const grid = el('div.pgrid');
   ps.forEach((p, i) => {
     const tick = el('div.ptick', '✓');
+    let pic;
+    if (p.video) { // a video: its picture and length
+      pic = el('div.pthumb.vthumb', { style: { background: grad(p.name) } });
+      const badge = el('div.pdur', '▶');
+      lazyThumb(pic, p, false, badge);
+      pic.appendChild(badge);
+    } else pic = thumbImg(p);
     const cell = el('div.card.pcell' + (PSEL.paths.has(p.path) ? '.sel' : ''), {
       title: p.name,
       onclick: () => {
@@ -91,7 +116,7 @@ function photoGrid(ps) {
         go('photo', { list: ps, i });
       },
       oncontextmenu: (e) => photoMenu(e, ps, i),
-    }, thumbImg(p), PSEL.on ? tick : null, el('div.name', p.name));
+    }, pic, PSEL.on ? tick : null, el('div.name', p.name));
     grid.appendChild(cell);
   });
   return grid;
@@ -103,8 +128,8 @@ function photoSelBar(ps) {
     el('button.btn', { onclick: () => { ps.forEach((p) => PSEL.paths.add(p.path)); refreshView(); } }, 'Select all'),
     el('button.btn', { onclick: () => deletePhotos(ps.filter((p) => PSEL.paths.has(p.path))) }, 'Delete'),
     el('button.btn.primary', { onclick: () => {
-      const chosen = ps.filter((p) => PSEL.paths.has(p.path));
-      if (chosen.length < 2 || chosen.length > 9) { toast('Choose 2 to 9 photos for a collage'); return; }
+      const chosen = ps.filter((p) => PSEL.paths.has(p.path) && !p.video); // collages are made from photos
+      if (chosen.length < 2 || chosen.length > 9) { toast('Choose 2 to 9 photos for a collage (videos can\'t go in one)'); return; }
       PSEL.on = false; PSEL.paths.clear();
       go('collage', { photos: chosen.map((p) => p.path) });
     } }, '▦ Make a collage'));
@@ -118,8 +143,9 @@ function photoMenu(e, ps, i) {
   const p = ps[i];
   menu(e, [
     ['Open', () => go('photo', { list: ps, i })],
-    ['Edit', () => go('peditor', { path: p.path })],
-    ['Make a collage with it…', () => go('collage', { photos: [p.path] })],
+    ...(p.video ? [['Play in the video player', () => go('video', { list: ps.filter((x) => x.video), i: ps.filter((x) => x.video).indexOf(p) })],
+      ['Edit video', () => go('veditor', { files: [p.path] })]]
+      : [['Edit', () => go('peditor', { path: p.path })], ['Make a collage with it…', () => go('collage', { photos: [p.path] })]]),
     ['Show in folder', () => api.showInFolder(p.path)],
     '-',
     ['Delete…', () => deletePhotos([p])],
@@ -132,7 +158,9 @@ async function deletePhotos(list) {
     'They go to the Recycle Bin, so you can get them back from there.', 'Delete')) return;
   let n = 0;
   for (const p of list) { if (await api.trashFile(p.path)) n++; }
-  PICS = PICS ? PICS.filter((x) => !list.includes(x)) : null;
+  const gone = new Set(list.map((x) => x.path));
+  PICS = PICS ? PICS.filter((x) => !gone.has(x.path)) : null;
+  if (typeof VIDS !== 'undefined' && VIDS) VIDS = VIDS.filter((x) => !gone.has(x.path));
   PSEL.paths.clear();
   toast(plural(n, 'photo') + ' moved to the Recycle Bin');
   refreshView();
@@ -163,7 +191,8 @@ function photoView(arg) {
   let i = Math.max(0, Math.min(arg.i, list.length - 1));
   PV.zoom = 1; PV.x = 0; PV.y = 0; PV.rot = 0;
   const img = el('img.pvimg', { draggable: false, alt: '' });
-  const stage = el('div.pvstage', img);
+  const vid = el('video.pvimg', { controls: true, autoplay: true });
+  const stage = el('div.pvstage', img, vid);
   const title = el('div.pvtitle');
   const counter = el('div.dim');
   const info = el('div.dim.pvinfo');
@@ -174,8 +203,21 @@ function photoView(arg) {
     PV.zoom = 1; PV.x = 0; PV.y = 0; PV.rot = 0; apply();
     title.textContent = p.name;
     counter.textContent = `${i + 1} of ${list.length}`;
-    img.onload = () => { info.textContent = `${img.naturalWidth} × ${img.naturalHeight}` + (p.size ? ' · ' + fmtSize(p.size) : '') + (p.mtime ? ' · ' + new Date(p.mtime).toLocaleString() : ''); };
-    img.src = p.url;
+    vid.pause();
+    img.style.display = p.video ? 'none' : '';
+    vid.style.display = p.video ? '' : 'none';
+    playerBtn.style.display = p.video ? '' : 'none';
+    if (p.video) { // videos play right here; "Video player" opens the full player
+      if (!audio.paused) audio.pause();
+      vid.src = p.url;
+      vid.onloadedmetadata = () => { info.textContent = `Video · ${fmtTime(vid.duration * 1000)} · ${vid.videoWidth} × ${vid.videoHeight}` + (p.size ? ' · ' + fmtSize(p.size) : '') + (p.mtime ? ' · ' + new Date(p.mtime).toLocaleString() : ''); };
+      vid.onerror = () => { info.textContent = 'This video plays in the video player (press "Video player").'; };
+      img.removeAttribute('src');
+    } else {
+      vid.removeAttribute('src'); vid.load();
+      img.onload = () => { info.textContent = `${img.naturalWidth} × ${img.naturalHeight}` + (p.size ? ' · ' + fmtSize(p.size) : '') + (p.mtime ? ' · ' + new Date(p.mtime).toLocaleString() : ''); };
+      img.src = p.url;
+    }
     renderTabBar();
   };
   const step = (d) => { if (list.length > 1) { i = (i + d + list.length) % list.length; load(); } };
@@ -188,13 +230,14 @@ function photoView(arg) {
     if (z === 1) { PV.x = 0; PV.y = 0; }
     apply();
   };
-  stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { if (list[i].video) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   stage.addEventListener('dblclick', (e) => { if (PV.zoom > 1) { PV.zoom = 1; PV.x = 0; PV.y = 0; apply(); } else zoomBy(2.5, e.clientX, e.clientY); });
   let drag = null;
   stage.addEventListener('pointerdown', (e) => { if (PV.zoom > 1) { drag = { x: e.clientX - PV.x, y: e.clientY - PV.y }; stage.setPointerCapture(e.pointerId); } });
   stage.addEventListener('pointermove', (e) => { if (drag) { PV.x = e.clientX - drag.x; PV.y = e.clientY - drag.y; apply(); } });
   stage.addEventListener('pointerup', () => { drag = null; });
   const slideBtn = el('button.btn', { onclick: () => toggleShow() }, '▶ Slideshow');
+  const playerBtn = el('button.btn', { onclick: () => { const vids = list.filter((x) => x.video); vid.pause(); go('video', { list: vids, i: vids.indexOf(list[i]) }); } }, '▶ Video player');
   const toggleShow = () => {
     if (PV.show) { clearInterval(PV.show); PV.show = null; slideBtn.textContent = '▶ Slideshow'; return; }
     PV.show = setInterval(() => { if (NAV.view !== 'photo') { clearInterval(PV.show); PV.show = null; return; } step(1); }, 3500);
@@ -205,8 +248,8 @@ function photoView(arg) {
     el('button.btn', { title: 'Previous (←)', onclick: () => step(-1) }, '‹'), el('button.btn', { title: 'Next (→)', onclick: () => step(1) }, '›'),
     el('button.btn', { title: 'Zoom out (−)', onclick: () => zoomBy(1 / 1.25) }, '−'), el('button.btn', { title: 'Zoom in (+)', onclick: () => zoomBy(1.25) }, '+'),
     el('button.btn', { title: 'Turn (R) — only while viewing; use Edit to save it turned', onclick: () => { PV.rot = (PV.rot + 90) % 360; apply(); } }, '⟳'),
-    slideBtn,
-    el('button.btn', { onclick: () => go('peditor', { path: list[i].path }) }, '✏ Edit'),
+    slideBtn, playerBtn,
+    el('button.btn', { onclick: () => go(list[i].video ? 'veditor' : 'peditor', list[i].video ? { files: [list[i].path] } : { path: list[i].path }) }, '✏ Edit'),
     iconBtn('more', 'More', (e) => menu(e, [
       ['Make a collage with it…', () => go('collage', { photos: [list[i].path] })],
       ['Show in folder', () => api.showInFolder(list[i].path)],
@@ -232,8 +275,8 @@ function photoView(arg) {
     else if (k === '-') zoomBy(1 / 1.25);
     else if (k === '0') { PV.zoom = 1; PV.x = 0; PV.y = 0; apply(); }
     else if (k === 'r' || k === 'R') { PV.rot = (PV.rot + 90) % 360; apply(); }
-    else if (k === 'e' || k === 'E') go('peditor', { path: list[i].path });
-    else if (k === ' ') toggleShow();
+    else if (k === 'e' || k === 'E') go(list[i].video ? 'veditor' : 'peditor', list[i].video ? { files: [list[i].path] } : { path: list[i].path });
+    else if (k === ' ') { if (list[i].video) { if (vid.paused) vid.play(); else vid.pause(); } else toggleShow(); }
     else if (k === 'Delete') delCurrent();
     else if (k === 'Escape') goBack();
     else return false;
@@ -241,4 +284,49 @@ function photoView(arg) {
     return true;
   };
   load();
+}
+
+
+// ---------- Photos: everything by day, like a phone's gallery ----------
+function galleryView() {
+  const camera = !!L.prefs.galleryCamera;
+  const chip = (on, label, val) => el('div.chip' + (on ? '.on' : ''), { onclick: () => { L.prefs.galleryCamera = val; save(); refreshView(); } }, label);
+  main.appendChild(head('Photos',
+    el('button.btn', { title: 'Look for new photos and videos', onclick: () => { PICS = null; VIDS = null; refreshView(); } }, '↻'),
+    el('button.btn', { onclick: () => go('photos') }, 'Albums'),
+    el('button.btn.primary', { onclick: () => go('collage') }, '▦ Make a collage')));
+  main.appendChild(el('div.row', { style: { gap: '8px', marginBottom: '10px' } }, chip(!camera, 'All photos & videos', false), chip(camera, 'Camera & screenshots', true)));
+  const box = el('div', el('div.empty', 'Looking for photos and videos…'));
+  main.appendChild(box);
+  scanMedia(false).then((items) => {
+    if (NAV.view !== 'gallery') return;
+    let list = camera ? items.filter((p) => isCameraFolder(p.folderPath)) : items.slice();
+    list.sort((a, b) => b.mtime - a.mtime);
+    box.innerHTML = '';
+    const nv = list.filter((p) => p.video).length;
+    box.appendChild(el('div.sub', { style: { marginBottom: '6px' } }, list.length ? `${plural(list.length - nv, 'photo')} · ${plural(nv, 'video')}` : (camera ? 'No camera photos or videos found. Try "All photos & videos".' : 'No photos or videos found. Add folders in Albums.')));
+    // days, shown a few hundred at a time as you scroll
+    const dayOf = (t) => { const d = new Date(t); const today = new Date(); const y = new Date(); y.setDate(today.getDate() - 1);
+      if (d.toDateString() === today.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
+    let at = 0, curDay = null, grid = null;
+    const more = () => {
+      const end = Math.min(list.length, at + 300);
+      for (; at < end; at++) {
+        const p = list[at];
+        const d = dayOf(p.mtime);
+        if (d !== curDay) { curDay = d; box.insertBefore(el('div.gday', d), sentinel); grid = el('div.pgrid.gal'); box.insertBefore(grid, sentinel); }
+        const idx = at;
+        let pic;
+        if (p.video) { pic = el('div.pthumb.vthumb', { style: { background: grad(p.name) } }); const badge = el('div.pdur', '▶'); lazyThumb(pic, p, false, badge); pic.appendChild(badge); }
+        else pic = thumbImg(p);
+        grid.appendChild(el('div.card.pcell', { title: p.name, onclick: () => go('photo', { list, i: idx }), oncontextmenu: (e) => photoMenu(e, list, idx) }, pic, el('div.name', p.name)));
+      }
+      if (at >= list.length) sentinel.remove();
+    };
+    const sentinel = el('div', { style: { height: '1px' } });
+    box.appendChild(sentinel);
+    new IntersectionObserver((en, obs) => { if (en[0].isIntersecting) { more(); if (at >= list.length) obs.disconnect(); } }, { rootMargin: '800px' }).observe(sentinel);
+    more();
+  });
 }

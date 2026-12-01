@@ -2,6 +2,9 @@
 'use strict';
 
 const FEATURES = [
+  ['🖼 Gallery', ['Echo is also your gallery: Photos shows every photo and video by day (Today, Yesterday…), with a Camera & screenshots filter',
+    'Albums: every folder with photos and videos together, camera folders first', 'Videos play right in the viewer; "Video player" opens the full player',
+    'Choose where Echo opens (Photos, Albums, Music or Videos) in About']],
   ['🎵 Music player', ['Spotify-style player with playlists, shuffle, repeat and a queue', 'Keeps playing when Echo is minimised; Windows media keys and the volume pop-up work',
     'Remembers what you were playing when you open Echo again', 'Click the song in the bottom bar for the big Now Playing view with the queue', 'The ✕ in the bottom bar closes the player']],
   ['🏠 Home, Search, Library, Songs', ['Home: greeting, Recently played, Your folders, Recently added', 'Search your songs and folders, or search Google and YouTube',
@@ -64,6 +67,9 @@ async function about() {
   const info = await api.info();
   const body = el('div');
   body.appendChild(el('p', { html: `Echo for Windows, version <b>${esc(info.version)}</b>. Your personal music &amp; video app — the same Echo as on your phone.` }));
+  const startSel = el('select', { onchange: () => { L.prefs.startView = startSel.value; save(); toast('Echo will open on ' + startSel.selectedOptions[0].textContent); } },
+    [['gallery', 'Photos'], ['photos', 'Albums'], ['home', 'Music (Home)'], ['videos', 'Videos']].map(([v, t]) => el('option', { value: v, selected: startView() === v }, t)));
+  body.appendChild(el('div.row', { style: { gap: '10px', alignItems: 'center' } }, el('b', 'Open Echo on:'), startSel));
   for (const [t, items] of FEATURES) {
     body.appendChild(el('h4', { style: { color: 'var(--glow)', margin: '16px 0 6px' } }, t));
     body.appendChild(el('ul', { style: { margin: 0, paddingLeft: '20px' } }, items.map((x) => el('li', x))));
@@ -192,7 +198,7 @@ document.addEventListener('drop', async (e) => {
   if (syncCfg()) { setSyncState('idle', L.prefs.syncLast ? 'Last synced ' + new Date(L.prefs.syncLast).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Sync'); scheduleSync(2500); }
   setInterval(() => { if (syncCfg()) syncNow(false); }, 3 * 60 * 1000);
   renderSideFolders();
-  go('home');
+  go(startView());
   restoreState();
   const pending = await api.pendingFiles();
   if (pending.length) openFiles(pending);

@@ -11,7 +11,7 @@ async function videoDirs() {
 }
 async function scanVideos(force) {
   if (VIDS && !force) return VIDS;
-  if (!vidScanning) vidScanning = api.scanVideos(await videoDirs()).then((v) => { VIDS = v; vidScanning = null; return v; });
+  if (!vidScanning) vidScanning = api.scanVideos(await videoDirs()).then((v) => { VIDS = v || []; vidScanning = null; return VIDS; });
   return vidScanning;
 }
 
@@ -190,7 +190,7 @@ const thumbObserver = new IntersectionObserver((entries) => {
     thumbObserver.unobserve(e.target);
     const { v, badge } = e.target._thumb;
     api.thumb(v.path).then((t) => {
-      if (t && t.thumb) { e.target.innerHTML = ''; e.target.style.background = `center/cover url("${t.thumb}")`; }
+      if (t && t.thumb) { const keep = badge && badge.parentNode === e.target; e.target.innerHTML = ''; e.target.style.background = `center/cover url("${t.thumb}")`; if (keep) e.target.appendChild(badge); }
       if (badge && t && t.duration) badge.textContent = fmtTime(t.duration * 1000);
     });
   }
