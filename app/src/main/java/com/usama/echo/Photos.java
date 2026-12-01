@@ -32,9 +32,10 @@ final class Photos {
     }
 
     static final class Photo {
-        long id, size, date;
+        long id, size, date, duration;
         String uri, name, folder;
         int w, h;
+        boolean video; // photos and videos live together, like a gallery
     }
 
     static final class Folder {
@@ -45,19 +46,45 @@ final class Photos {
     /** The list the viewer is showing (set before opening it). */
     static List<Photo> shown = new ArrayList<>();
 
-    /** Reads all photos. Call from a background thread. */
+    /** Reads all photos and videos, by folder (newest first in each). Call from a background thread. */
     static List<Folder> scan(Context c) {
         Map<String, Folder> map = new LinkedHashMap<>();
-        String[] cols = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-                MediaStore.Images.Media.SIZE, MediaStore.Images.Media.DATE_MODIFIED, MediaStore.Images.Media.DATE_TAKEN,
+        read(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, map);
+        read(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, map);
+        List<Folder> out = new ArrayList<>(map.values());
+        for (Folder f : out) Collections.sort(f.photos, (x, y) -> Long.compare(y.date, x.date));
+        return out;
+    }
+
+    /** Everything in one list, newest first. */
+    static List<Photo> all(List<Folder> folders) {
+        List<Photo> out = new ArrayList<>();
+        for (Folder f : folders) out.addAll(f.photos);
+        Collections.sort(out, (x, y) -> Long.compare(y.date, x.date));
+        return out;
+    }
+
+    /** Photos and videos taken with the phone's camera (and screenshots). */
+    static boolean isCamera(Photo p) {
+        String f = p.folder == null ? "" : p.folder.toLowerCase(java.util.Locale.ROOT);
+        return f.equals("camera") || f.contains("camera") || f.equals("screenshots") || f.contains("screen record");
+    }
+
+    private static void read(Context c, Uri table, boolean video, Map<String, Folder> map) {
+        String[] cols = video
+                ? new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.Video.Media.DATE_TAKEN,
+                MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.DURATION}
+                : new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.Images.Media.DATE_TAKEN,
                 MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT};
-        try (Cursor cur = c.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols, null, null,
-                MediaStore.Images.Media.DATE_MODIFIED + " DESC")) {
+        try (Cursor cur = c.getContentResolver().query(table, cols, null, null, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
             if (cur != null) while (cur.moveToNext()) {
                 Photo p = new Photo();
+                p.video = video;
                 p.id = cur.getLong(0);
                 p.name = cur.getString(1);
-                if (p.name == null) p.name = "Photo";
+                if (p.name == null) p.name = video ? "Video" : "Photo";
                 int dot = p.name.lastIndexOf('.');
                 if (dot > 0) p.name = p.name.substring(0, dot);
                 p.folder = cur.getString(2);
@@ -67,7 +94,8 @@ final class Photos {
                 p.date = taken > 0 ? taken : cur.getLong(4) * 1000;
                 p.w = cur.getInt(6);
                 p.h = cur.getInt(7);
-                p.uri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, String.valueOf(p.id)).toString();
+                if (video) p.duration = cur.getLong(8);
+                p.uri = Uri.withAppendedPath(table, String.valueOf(p.id)).toString();
                 Folder f = map.get(p.folder);
                 if (f == null) {
                     f = new Folder();
@@ -78,7 +106,25 @@ final class Photos {
             }
         } catch (Exception ignored) {
         }
-        return new ArrayList<>(map.values());
+    }
+
+    /** Videos in a list, for the video player. */
+    static List<Videos.Video> asVideos(List<Photo> list) {
+        List<Videos.Video> out = new ArrayList<>();
+        for (Photo p : list) {
+            if (!p.video) continue;
+            Videos.Video v = new Videos.Video();
+            v.id = p.id; v.title = p.name; v.folder = p.folder; v.uri = p.uri;
+            v.duration = p.duration; v.size = p.size; v.date = p.date / 1000; v.width = p.w; v.height = p.h;
+            out.add(v);
+        }
+        return out;
+    }
+
+    static int countVideos(List<Photo> list) {
+        int n = 0;
+        for (Photo p : list) if (p.video) n++;
+        return n;
     }
 
     // ---------- thumbnails ----------
@@ -106,10 +152,11 @@ final class Photos {
             Bitmap bmp = null;
             try {
                 if (Build.VERSION.SDK_INT >= 29) bmp = app.getContentResolver().loadThumbnail(Uri.parse(key), new Size(320, 320), null);
+                else if (p.video) bmp = MediaStore.Video.Thumbnails.getThumbnail(app.getContentResolver(), p.id, MediaStore.Video.Thumbnails.MINI_KIND, null);
                 else bmp = MediaStore.Images.Thumbnails.getThumbnail(app.getContentResolver(), p.id, MediaStore.Images.Thumbnails.MINI_KIND, null);
             } catch (Exception ignored) {
             }
-            if (bmp == null) bmp = load(app, Uri.parse(key), 320);
+            if (bmp == null && !p.video) bmp = load(app, Uri.parse(key), 320);
             final Bitmap result = bmp;
             if (result != null) cache.put(key, result);
             main.post(() -> {

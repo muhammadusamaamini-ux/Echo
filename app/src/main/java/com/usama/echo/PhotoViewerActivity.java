@@ -28,6 +28,7 @@ import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /** Full-screen photo viewer: swipe for the next or previous photo, pinch or double-tap to zoom. */
 public class PhotoViewerActivity extends Activity {
@@ -36,6 +37,7 @@ public class PhotoViewerActivity extends Activity {
     private TextView title, info;
     private LinearLayout top, bottom;
     private boolean chrome = true;
+    private TextView playBtn; // shown on videos
 
     @Override
     protected void onCreate(Bundle b) {
@@ -46,6 +48,11 @@ public class PhotoViewerActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         view = new ZoomView(this);
         root.addView(view);
+        playBtn = Ui.text(this, "▶", 34, Color.WHITE, true);
+        playBtn.setGravity(Gravity.CENTER);
+        playBtn.setBackground(Ui.round(0x99000000, Ui.dp(this, 40)));
+        playBtn.setOnClickListener(v -> playVideo());
+        root.addView(playBtn, new FrameLayout.LayoutParams(Ui.dp(this, 80), Ui.dp(this, 80), Gravity.CENTER));
         top = Ui.row(this);
         top.setBackgroundColor(0x99000000);
         top.setPadding(Ui.dp(this, 4), Ui.dp(this, 26), Ui.dp(this, 12), Ui.dp(this, 6));
@@ -62,13 +69,15 @@ public class PhotoViewerActivity extends Activity {
         bottom = Ui.row(this);
         bottom.setBackgroundColor(0x99000000);
         bottom.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 18));
-        bottom.addView(action("✏", "Edit", v -> startActivity(new Intent(this, PhotoEditorActivity.class).setData(Uri.parse(cur().uri)))), Ui.weight());
+        bottom.addView(action("✏", "Edit", v -> startActivity(new Intent(this, cur().video ? EditorActivity.class : PhotoEditorActivity.class)
+                .setData(Uri.parse(cur().uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))), Ui.weight());
         bottom.addView(action("▦", "Collage", v -> {
+            if (cur().video) { Toast.makeText(this, "Collages are made from photos", Toast.LENGTH_SHORT).show(); return; }
             ArrayList<String> u = new ArrayList<>(Collections.singletonList(cur().uri));
             startActivity(new Intent(this, CollageActivity.class).putStringArrayListExtra("uris", u));
         }), Ui.weight());
         bottom.addView(action("↗", "Share", v -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("image/*")
-                .putExtra(Intent.EXTRA_STREAM, Uri.parse(cur().uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share photo"))), Ui.weight());
+                .putExtra(Intent.EXTRA_STREAM, Uri.parse(cur().uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))), Ui.weight());
         bottom.addView(action("⟳", "Turn", v -> view.turn()), Ui.weight());
         bottom.addView(action("🗑", "Delete", v -> deleteCurrent()), Ui.weight());
         root.addView(bottom, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
@@ -96,13 +105,43 @@ public class PhotoViewerActivity extends Activity {
         final Photos.Photo p = cur();
         title.setText(p.name);
         info.setText((i + 1) + " of " + Photos.shown.size() + "  ·  " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(p.date)
-                + (p.w > 0 ? "  ·  " + p.w + " × " + p.h : ""));
+                + (p.video ? "  ·  ▶ " + Ui.time(p.duration) : "") + (p.w > 0 ? "  ·  " + p.w + " × " + p.h : ""));
         view.setImageBitmap(null);
+        playBtn.setVisibility(p.video ? View.VISIBLE : View.GONE);
         final int at = i;
         new Thread(() -> {
-            Bitmap bmp = Photos.load(this, Uri.parse(p.uri), 2560);
+            Bitmap bmp = p.video ? videoFrame(Uri.parse(p.uri)) : Photos.load(this, Uri.parse(p.uri), 2560);
             runOnUiThread(() -> { if (at == i) view.setPhoto(bmp); });
         }).start();
+    }
+
+    /** A picture of the video, to show before it plays. */
+    private Bitmap videoFrame(Uri u) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) return getContentResolver().loadThumbnail(u, new android.util.Size(1280, 1280), null);
+        } catch (Exception ignored) {
+        }
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, u);
+            return r.getFrameAtTime(1_000_000);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Plays the video in Echo's video player; next/previous go through the other videos here. */
+    private void playVideo() {
+        List<Photos.Photo> vids = new ArrayList<>();
+        int idx = 0;
+        for (Photos.Photo p : Photos.shown) {
+            if (!p.video) continue;
+            if (p == cur()) idx = vids.size();
+            vids.add(p);
+        }
+        VideoPlayerActivity.play(this, Photos.asVideos(vids), idx);
     }
 
     private void step(int d) {
@@ -119,7 +158,7 @@ public class PhotoViewerActivity extends Activity {
     }
 
     private void deleteCurrent() {
-        Uri u = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cur().id);
+        Uri u = Uri.parse(cur().uri);
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 PendingIntent pi = MediaStore.createTrashRequest(getContentResolver(), Collections.singletonList(u), true);
@@ -145,7 +184,7 @@ public class PhotoViewerActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == 51 && res == RESULT_OK) { Toast.makeText(this, "Moved to the Bin (Photos → 🗑 Bin, kept 30 days)", Toast.LENGTH_LONG).show(); removed(); }
+        if (req == 51 && res == RESULT_OK) { Toast.makeText(this, "Moved to the Bin (More → 🗑 Bin, kept 30 days)", Toast.LENGTH_LONG).show(); removed(); }
     }
 
     /** An image you can pinch, double-tap and drag; swipes change the photo when not zoomed in. */

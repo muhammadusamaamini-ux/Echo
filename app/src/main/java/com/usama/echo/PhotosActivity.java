@@ -55,7 +55,7 @@ public class PhotosActivity extends Activity {
         folder = getIntent().getStringExtra("folder");
         LinearLayout root = Ui.column(this);
         root.setBackgroundResource(R.drawable.bg_app);
-        LinearLayout bar = Ui.topBar(this, folder == null ? "Photos" : folder, R.drawable.ic_back);
+        LinearLayout bar = Ui.topBar(this, folder == null ? "Albums" : folder, R.drawable.ic_back);
         bar.addView(Sorter.button(this, folder == null ? "pfolders" : "p:" + folder,
                 folder == null ? FOLDER_CODES : PHOTO_CODES, folder == null ? FOLDER_LABELS : PHOTO_LABELS,
                 folder == null ? "name" : "newest", this::show));
@@ -148,7 +148,11 @@ public class PhotosActivity extends Activity {
                 return;
             }
             ArrayList<String> uris = new ArrayList<>();
-            for (Photos.Photo p : photos) if (selected.contains(p.uri)) uris.add(p.uri);
+            for (Photos.Photo p : photos) if (selected.contains(p.uri) && !p.video) uris.add(p.uri); // collages use photos
+            if (uris.size() < 2) {
+                Toast.makeText(this, "Choose 2 to 9 photos for a collage (videos can't go in one)", Toast.LENGTH_SHORT).show();
+                return;
+            }
             setSelecting(false);
             startActivity(new Intent(this, CollageActivity.class).putStringArrayListExtra("uris", uris));
         });
@@ -181,10 +185,11 @@ public class PhotosActivity extends Activity {
     }
 
     private void load() {
-        String perm = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
-            status.setText("Echo needs permission to show the photos on your phone.");
-            requestPermissions(new String[]{perm}, REQ_PERM);
+        String[] perms = Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO}
+                : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+        for (String perm : perms) if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            status.setText("Echo needs permission to show the photos and videos on your phone.");
+            requestPermissions(perms, REQ_PERM);
             return;
         }
         new Thread(() -> {
@@ -228,7 +233,7 @@ public class PhotosActivity extends Activity {
             });
             int n = 0;
             for (Photos.Folder f : folders) n += f.photos.size();
-            status.setText(n == 0 ? "No photos found on this phone." : n + " photos in " + folders.size() + (folders.size() == 1 ? " folder" : " folders"));
+            status.setText(n == 0 ? "No photos or videos found on this phone." : n + " photos and videos in " + folders.size() + (folders.size() == 1 ? " album" : " albums"));
         } else {
             String mode = Sorter.get(this, "p:" + folder, "newest");
             Collections.sort(photos, (x, y) -> {
@@ -241,7 +246,8 @@ public class PhotosActivity extends Activity {
                     default: return Long.compare(y.date, x.date);
                 }
             });
-            status.setText(photos.size() + (photos.size() == 1 ? " photo" : " photos") + "  ·  long-press to select");
+            int nv = Photos.countVideos(photos), np = photos.size() - nv;
+            status.setText(np + (np == 1 ? " photo" : " photos") + (nv > 0 ? " · " + nv + (nv == 1 ? " video" : " videos") : "") + "  ·  long-press to select");
         }
         adapter.notifyDataSetChanged();
     }
@@ -258,7 +264,8 @@ public class PhotosActivity extends Activity {
         if (!f.photos.isEmpty()) Photos.thumb(this, f.photos.get(0), iv);
         c.addView(box);
         c.addView(Ui.line(this, f.name, 15, Ui.TEXT, true));
-        c.addView(Ui.line(this, f.photos.size() + (f.photos.size() == 1 ? " photo" : " photos"), 13, Ui.SUB, false));
+        int nv = Photos.countVideos(f.photos), np = f.photos.size() - nv;
+        c.addView(Ui.line(this, (np > 0 ? np + (np == 1 ? " photo" : " photos") : "") + (np > 0 && nv > 0 ? " · " : "") + (nv > 0 ? nv + (nv == 1 ? " video" : " videos") : ""), 13, Ui.SUB, false));
         c.setPadding(0, 0, 0, Ui.dp(this, 8));
         return c;
     }
@@ -271,6 +278,14 @@ public class PhotosActivity extends Activity {
         iv.setBackgroundColor(Ui.SURFACE);
         box.addView(iv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, s));
         Photos.thumb(this, p, iv);
+        if (p.video) { // a video: its length, like a gallery
+            TextView d = Ui.text(this, "▶ " + Ui.time(p.duration), 11, Color.WHITE, true);
+            d.setBackground(Ui.round(0x99000000, Ui.dp(this, 6)));
+            d.setPadding(Ui.dp(this, 5), Ui.dp(this, 1), Ui.dp(this, 5), Ui.dp(this, 1));
+            FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+            dl.setMargins(0, 0, Ui.dp(this, 5), Ui.dp(this, 5));
+            box.addView(d, dl);
+        }
         if (selecting) {
             boolean on = selected.contains(p.uri);
             TextView tick = Ui.text(this, on ? "✓" : "", 14, Color.BLACK, true);
@@ -294,7 +309,7 @@ public class PhotosActivity extends Activity {
 
     private void delete(List<Photos.Photo> list) {
         List<Uri> uris = new ArrayList<>();
-        for (Photos.Photo p : list) uris.add(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, p.id));
+        for (Photos.Photo p : list) uris.add(Uri.parse(p.uri));
         if (Build.VERSION.SDK_INT >= 30) { // Android asks you to confirm
             try {
                 PendingIntent pi = MediaStore.createTrashRequest(getContentResolver(), uris, true);

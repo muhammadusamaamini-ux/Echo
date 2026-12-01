@@ -114,11 +114,6 @@ public class MainActivity extends Activity {
             chipRow.addView(t, lp);
             chips[i] = t;
         }
-        TextView photosChip = Ui.text(this, "Photos", 14, Ui.TEXT, true); // opens Photos (viewer, editor, collage)
-        photosChip.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
-        photosChip.setBackground(Ui.glass(this, 20));
-        photosChip.setOnClickListener(v -> startActivity(new Intent(this, PhotosActivity.class)));
-        chipRow.addView(photosChip);
         chipScroll.addView(chipRow);
         root.addView(chipScroll);
 
@@ -133,16 +128,44 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(content, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // The Music tab is everything above (with Home · Search · Library under its header); Photos, Albums and More
+        // are the gallery tabs (GalleryPages). The mini player and the tab bar stay at the bottom on every tab.
+        LinearLayout music = root;
+        View musicNav = buildNav();
+        musicNav.setBackgroundColor(0x00000000);
+        music.addView(musicNav, 1);
+        gallery = new GalleryPages(this, new GalleryPages.Host() {
+            @Override public void openMusic(int c) { showTab(2); showNav(0); showChip(c); }
+            @Override public void showSettingsMenu(View anchor) { mainMenu(anchor); }
+        });
+        tabViews[0] = gallery.photosPage();
+        tabViews[1] = gallery.albumsPage();
+        tabViews[2] = music;
+        tabViews[3] = gallery.morePage(new GalleryPages.MoreActions() {
+            @Override public void importMusic() { showImport(); }
+            @Override public void youtubeLink() { Saver.askLink(MainActivity.this, null); }
+            @Override public void syncWithPc() { Sync.show(MainActivity.this); }
+            @Override public void hiddenFolders() { Folders.showHidden(MainActivity.this, MainActivity.this::refresh); }
+            @Override public void checkUpdates() { Updater.check(MainActivity.this); }
+            @Override public void about() { About.show(MainActivity.this); }
+        });
+        LinearLayout screen = Ui.column(this);
+        screen.setBackgroundColor(Ui.BG);
+        FrameLayout tabHost = new FrameLayout(this);
+        for (View t : tabViews) tabHost.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.addView(tabHost, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
         mini = new MiniPlayer(this, () -> {
             String id = mini == null ? null : mini.currentId();
             if (songAdapter != null) songAdapter.setCurrent(id);
             if (searchAdapter != null) searchAdapter.setCurrent(id);
         });
-        root.addView(mini.view);
-        root.addView(buildNav());
+        screen.addView(mini.view);
+        screen.addView(buildTabs());
 
-        setContentView(root);
+        setContentView(screen);
         showNav(0);
+        showTab(GalleryPages.startTab(this));
         refresh();
         handleShare(getIntent());
         setupUpdates(getIntent());
@@ -405,7 +428,49 @@ public class MainActivity extends Activity {
         return "Good evening";
     }
 
-    // ---------- bottom bar: Home, Search, Library ----------
+    // ---------- the main tabs: Photos, Albums, Music, More ----------
+    private GalleryPages gallery;
+    private final View[] tabViews = new View[4];
+    private final LinearLayout[] tabItems = new LinearLayout[4];
+    private int tab = -1;
+
+    private View buildTabs() {
+        LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(0xF20B0B1E);
+        bar.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        String[] labels = {"Photos", "Albums", "Music", "More"};
+        int[] icons = {R.drawable.ic_image, R.drawable.ic_folder, R.drawable.ic_music, R.drawable.ic_more};
+        for (int i = 0; i < 4; i++) {
+            LinearLayout item = Ui.column(this);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            android.widget.ImageView icon = new android.widget.ImageView(this);
+            icon.setImageResource(icons[i]);
+            item.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+            TextView t = Ui.text(this, labels[i], 12, Ui.DIM, false);
+            t.setGravity(Gravity.CENTER);
+            item.addView(t);
+            final int idx = i;
+            item.setOnClickListener(v -> showTab(idx));
+            Ui.ripple(item, 0, Ui.dp(this, 16));
+            bar.addView(item, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            tabItems[i] = item;
+        }
+        return bar;
+    }
+
+    private void showTab(int i) {
+        tab = i;
+        for (int k = 0; k < 4; k++) {
+            tabViews[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
+            int c = k == i ? Ui.GLOW : Ui.DIM;
+            ((android.widget.ImageView) tabItems[k].getChildAt(0)).setColorFilter(c);
+            ((TextView) tabItems[k].getChildAt(1)).setTextColor(c);
+        }
+        if (i == 0 || i == 1) gallery.load(false);
+    }
+
+    // ---------- Music: Home, Search, Library ----------
 
     private View buildNav() {
         LinearLayout bar = Ui.row(this);
@@ -847,6 +912,7 @@ public class MainActivity extends Activity {
         for (ListGrid g : grids) g.apply(); // the view may have been switched on another screen
         if (viewToggle != null) ListGrid.syncButton(viewToggle, this);
         refresh();
+        if (tab == 0 || tab == 1) gallery.load(false); // new photos or videos since last time
         syncDrive();
         Sync.onChanged = this::refresh;
         Sync.later(this, 1500);
@@ -872,7 +938,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        int start = GalleryPages.startTab(this);
+        if (tab != 2 && tab != start) { showTab(start); return; }
         if ((songSel != null && songSel.active()) || (searchSel != null && searchSel.active())) exitSelections();
+        else if (tab == 2 && start != 2 && nav == 0 && chip == 0) showTab(start);
         else if (nav != 0) showNav(0);
         else if (chip != 0) showChip(0);
         else super.onBackPressed();
@@ -1061,6 +1130,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == GalleryPages.REQ_MEDIA) { gallery.permissionResult(results); return; }
         if (code == REQ_VPERM) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) loadVideos();
             else videoStatus.setText("Without permission Echo can't list your videos. You can still use Open file.");
@@ -1076,6 +1146,10 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null) return;
+        if (req == GalleryPages.REQ_PICK_PHOTO && data.getData() != null) {
+            startActivity(new Intent(this, PhotoEditorActivity.class).setData(data.getData()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            return;
+        }
         if (req == REQ_VIDEO_FILE && data.getData() != null) {
             startActivity(new Intent(this, VideoPlayerActivity.class).setData(data.getData())
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
