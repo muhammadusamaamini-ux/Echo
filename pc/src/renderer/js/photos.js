@@ -8,8 +8,8 @@ const PSEL = { on: false, paths: new Set() }; // "Select" mode: tick photos for 
 async function scanPhotos(force) {
   if (PICS && !force) return PICS;
   const sys = await api.info();
-  const dirs = L.photoDirs.length ? L.photoDirs : [sys.pictures, sys.desktop, sys.downloads];
-  PICS = (await api.scanImages(dirs)) || [];
+  const dirs = (L.photoDirs.length || L.prefs.photoDirsSet) ? L.photoDirs : [sys.pictures, sys.desktop, sys.downloads];
+  PICS = dirs.length ? ((await api.scanImages(dirs)) || []) : [];
   return PICS;
 }
 
@@ -26,8 +26,9 @@ async function scanMedia(force) {
   const [pics, vids] = await Promise.all([scanPhotos(force), scanVideos(force)]);
   const seen = new Set();
   const out = [];
-  for (const p of pics) if (!seen.has(p.path)) { seen.add(p.path); out.push(p); }
-  for (const v of vids) if (!seen.has(v.path)) { seen.add(v.path); out.push(Object.assign(v, { video: true })); }
+  const hidden = new Set(L.prefs.hiddenAlbums || []); // albums removed from Echo (the files stay on the PC)
+  for (const p of pics) if (!seen.has(p.path) && !hidden.has(p.folderPath)) { seen.add(p.path); out.push(p); }
+  for (const v of vids) if (!seen.has(v.path) && !hidden.has(v.folderPath)) { seen.add(v.path); out.push(Object.assign(v, { video: true })); }
   return out;
 }
 const isCameraFolder = (fp) => /camera|dcim|screenshots|screen recordings/i.test(fp || '');
@@ -65,6 +66,7 @@ function photosView(arg) {
     folderPath ? sortButton('p:' + folderPath, PHOTO_SORTS, 'newest') : sortButton('pfolders', PFOLDER_SORTS, 'name'),
     selBtn,
     folderPath ? null : el('button.btn', { onclick: addPhotoFolder }, '+ Photo folder'),
+    folderPath ? null : el('button.btn', { title: 'Remove folders from Echo (your files stay on the PC)', onclick: manageAlbumFolders }, '− Remove folder'),
     el('button.btn', { title: 'Look for new photos and videos', onclick: () => { PICS = null; VIDS = null; refreshView(); } }, '↻'),
     folderPath ? null : el('button.btn', { title: 'Video folders, with filter and network streams', onclick: () => go('videos') }, 'Videos by folder'),
     el('button.btn', { onclick: openPhotoFiles }, 'Open photo'),
@@ -80,7 +82,7 @@ function photosView(arg) {
       for (const p of pics) { if (!groups.has(p.folderPath)) groups.set(p.folderPath, []); groups.get(p.folderPath).push(p); }
       const nv = pics.filter((p) => p.video).length;
       box.appendChild(el('div.sub', { style: { marginBottom: '14px' } }, `${plural(pics.length - nv, 'photo')} and ${plural(nv, 'video')} in ${plural(groups.size, 'album')} · photos from: `,
-        ...(L.photoDirs.length ? L.photoDirs.map((d, i) => el('span', i ? ', ' : '', el('a', { style: { color: 'var(--glow)', cursor: 'pointer' }, title: 'Right-click to stop looking here',
+        ...((L.photoDirs.length || L.prefs.photoDirsSet) ? L.photoDirs.map((d, i) => el('span', i ? ', ' : '', el('a', { style: { color: 'var(--glow)', cursor: 'pointer' }, title: 'Right-click to stop looking here',
           oncontextmenu: (e) => menu(e, [['Stop looking in this folder', () => { L.photoDirs.splice(i, 1); save(); PICS = null; refreshView(); }]]) }, d)))
           : ['your Pictures, Desktop and Downloads folders'])));
       if (!pics.length) { box.appendChild(el('div.empty', 'No photos found. Use "+ Photo folder" to choose where your photos are.')); return; }
@@ -92,7 +94,9 @@ function photosView(arg) {
         const art = el('div.art', newest.video ? null : thumbImg(newest));
         if (newest.video) lazyThumb(art, newest, true);
         const nv2 = ps.filter((p) => p.video).length, np = ps.length - nv2;
-        wrap.appendChild(el('div.card', { onclick: () => go('photos', { folder: fp }) },
+        wrap.appendChild(el('div.card', { onclick: () => go('photos', { folder: fp }),
+          oncontextmenu: (e) => menu(e, [['Open', () => go('photos', { folder: fp })], ['Show in folder', () => api.showInFolder(ps[0].path)], '-',
+            ['Remove from Echo (files stay on your PC)', () => hideAlbum(fp)]]) },
           el('div.art-wrap', art), el('div.name', fp.split(/[\\/]/).pop()),
           el('div.meta', [np ? plural(np, 'photo') : '', nv2 ? plural(nv2, 'video') : ''].filter(Boolean).join(' · ') + ' · ' + fp)));
       }
@@ -174,10 +178,15 @@ async function deletePhotos(list) {
 }
 
 async function addPhotoFolder() {
-  const r = await api.openDialog({ title: 'Choose a folder with photos', properties: ['openDirectory', 'multiSelections'] });
+  const r = await api.open({ title: 'Choose a folder with photos', properties: ['openDirectory', 'multiSelections'] });
   if (!r || !r.length) return;
-  for (const d of r) if (!L.photoDirs.includes(d)) L.photoDirs.push(d);
+  if (!L.photoDirs.length && !L.prefs.photoDirsSet) { const sys = await api.info(); L.photoDirs.push(...[sys.pictures, sys.desktop, sys.downloads].filter(Boolean)); } // keep the usual folders too
+  const paths = r.map((d) => (typeof d === 'string' ? d : d.path));
+  for (const d of paths) if (!L.photoDirs.includes(d)) L.photoDirs.push(d);
+  // a folder you add again comes back even if you'd removed it before
+  L.prefs.hiddenAlbums = (L.prefs.hiddenAlbums || []).filter((h) => !paths.some((d) => h === d || h.startsWith(d + '\\') || h.startsWith(d + '/')));
   save();
+  toast(paths.length === 1 ? 'Added ' + paths[0].split(/[\\/]/).pop() : 'Added ' + paths.length + ' folders');
   PICS = null;
   refreshView();
 }
@@ -336,4 +345,51 @@ function galleryView() {
     new IntersectionObserver((en, obs) => { if (en[0].isIntersecting) { more(); if (at >= list.length) obs.disconnect(); } }, { rootMargin: '800px' }).observe(sentinel);
     more();
   });
+}
+
+
+/** Takes an album out of Echo only: nothing on the PC is moved or deleted. */
+function hideAlbum(fp) {
+  L.prefs.hiddenAlbums = [...new Set([...(L.prefs.hiddenAlbums || []), fp])];
+  save();
+  toast('Removed ' + fp.split(/[\\/]/).pop() + ' from Echo · your files are untouched');
+  refreshView();
+}
+
+/** The folders Echo looks in, and albums you removed: remove or bring back (only inside Echo). */
+async function manageAlbumFolders() {
+  const sys = await api.info();
+  const body = el('div');
+  const draw = () => {
+    body.innerHTML = '';
+    body.appendChild(el('p.dim', 'Removing only takes it out of Echo. Nothing is deleted or moved on your PC, and you can bring it back here any time.'));
+    body.appendChild(el('h4', 'Folders Echo looks in for photos'));
+    const dirs = (L.photoDirs.length || L.prefs.photoDirsSet) ? L.photoDirs : [sys.pictures, sys.desktop, sys.downloads].filter(Boolean);
+    for (const d of dirs) body.appendChild(el('div.row', { style: { gap: '10px', alignItems: 'center', margin: '6px 0' } },
+      el('div.grow', d), el('button.btn.small', { onclick: () => {
+        if (!L.photoDirs.length) L.photoDirs = dirs.slice();
+        L.photoDirs = L.photoDirs.filter((x) => x !== d);
+        L.prefs.photoDirsSet = true; // even if none are left, don't fall back to the usual folders
+        save(); PICS = null; draw();
+      } }, 'Remove')));
+    const vdirs = (L.videoDirs.length || L.prefs.videoDirsSet) ? L.videoDirs : [sys.videos, sys.downloads].filter(Boolean);
+    body.appendChild(el('h4', 'Folders Echo looks in for videos'));
+    for (const d of vdirs) body.appendChild(el('div.row', { style: { gap: '10px', alignItems: 'center', margin: '6px 0' } },
+      el('div.grow', d), el('button.btn.small', { onclick: () => {
+        if (!L.videoDirs.length) L.videoDirs = vdirs.slice();
+        L.videoDirs = L.videoDirs.filter((x) => x !== d);
+        L.prefs.videoDirsSet = true;
+        save(); VIDS = null; draw();
+      } }, 'Remove')));
+    const hid = L.prefs.hiddenAlbums || [];
+    if (hid.length) {
+      body.appendChild(el('h4', 'Albums you removed'));
+      for (const h of hid) body.appendChild(el('div.row', { style: { gap: '10px', alignItems: 'center', margin: '6px 0' } },
+        el('div.grow', h), el('button.btn.small', { onclick: () => { L.prefs.hiddenAlbums = hid.filter((x) => x !== h); save(); draw(); } }, 'Bring back')));
+    }
+    body.appendChild(el('p.dim', { style: { marginTop: '12px' } }, 'To remove one album, you can also right-click it in Albums.'));
+  };
+  draw();
+  await dialog({ title: 'Remove folders from Echo', body, wide: true, buttons: [{ text: 'Done', primary: true, value: true }] });
+  refreshView();
 }

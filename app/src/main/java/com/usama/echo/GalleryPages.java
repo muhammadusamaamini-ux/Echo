@@ -282,6 +282,8 @@ final class GalleryPages {
         addPill(actions, "✏ Edit a photo", false, v -> pickPhoto());
         addPill(actions, "🗑 Bin", false, v -> a.startActivity(new Intent(a, BinActivity.class)));
         addPill(actions, "Videos by folder", false, v -> host.openMusic(1));
+        addPill(actions, "− Remove album", false, v -> chooseAlbumToRemove());
+        addPill(actions, "Removed albums", false, v -> removedAlbums());
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(actions);
@@ -304,8 +306,48 @@ final class GalleryPages {
         };
         grid.setAdapter(albumsAdapter);
         grid.setOnItemClickListener((p, v, pos, id) -> a.startActivity(new Intent(a, PhotosActivity.class).putExtra("folder", folders.get(pos).name)));
+        grid.setOnItemLongClickListener((p, v, pos, id) -> { confirmRemoveAlbum(folders.get(pos).name); return true; });
         col.addView(grid, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         return col;
+    }
+
+    /** Long-press an album, or "− Remove album": takes it out of Echo only. */
+    private void confirmRemoveAlbum(String name) {
+        new AlertDialog.Builder(a).setTitle("Remove \"" + name + "\" from Echo?")
+                .setMessage("It only disappears from Echo. Nothing is deleted or moved on your phone, and you can bring it back from \"Removed albums\".")
+                .setPositiveButton("Remove", (d, w) -> {
+                    java.util.Set<String> h = Photos.hiddenAlbums(a);
+                    h.add(name);
+                    Photos.setHiddenAlbums(a, h);
+                    android.widget.Toast.makeText(a, "Removed " + name + " from Echo · your files are untouched", android.widget.Toast.LENGTH_SHORT).show();
+                    load(true);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseAlbumToRemove() {
+        if (folders.isEmpty()) return;
+        String[] names = new String[folders.size()];
+        for (int i = 0; i < names.length; i++) names[i] = folders.get(i).name;
+        new AlertDialog.Builder(a).setTitle("Remove which album from Echo?")
+                .setItems(names, (d, w) -> confirmRemoveAlbum(names[w])).show();
+    }
+
+    void removedAlbums() {
+        java.util.List<String> h = new ArrayList<>(Photos.hiddenAlbums(a));
+        if (h.isEmpty()) { android.widget.Toast.makeText(a, "No removed albums", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        Collections.sort(h);
+        String[] names = h.toArray(new String[0]);
+        boolean[] back = new boolean[names.length];
+        new AlertDialog.Builder(a).setTitle("Bring back to Echo")
+                .setMultiChoiceItems(names, back, (d, w, on) -> back[w] = on)
+                .setPositiveButton("Bring back", (d, w) -> {
+                    java.util.Set<String> keep = new java.util.HashSet<>();
+                    for (int i = 0; i < names.length; i++) if (!back[i]) keep.add(names[i]);
+                    Photos.setHiddenAlbums(a, keep);
+                    load(true);
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void sortAlbums() {
@@ -381,6 +423,7 @@ final class GalleryPages {
         section(col, "PHOTOS AND VIDEOS");
         item(col, "🗑", "Bin", "Deleted photos and videos (30 days)", v -> a.startActivity(new Intent(a, BinActivity.class)));
         item(col, "🎞", "Videos by folder", "With sort and filter", v -> host.openMusic(1));
+        item(col, "🗂", "Removed albums", "Albums you took out of Echo (files untouched)", v -> removedAlbums());
         section(col, "MUSIC");
         item(col, "＋", "Import music", "From this phone, Google Drive or YouTube", v -> act.importMusic());
         item(col, "⬇", "Download from YouTube link", "Save audio or video", v -> act.youtubeLink());

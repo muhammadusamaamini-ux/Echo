@@ -51,9 +51,19 @@ final class Photos {
         Map<String, Folder> map = new LinkedHashMap<>();
         read(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, map);
         read(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, map);
+        for (String h : hiddenAlbums(c)) map.remove(h); // removed from Echo only; the files stay on the phone
         List<Folder> out = new ArrayList<>(map.values());
         for (Folder f : out) Collections.sort(f.photos, (x, y) -> Long.compare(y.date, x.date));
         return out;
+    }
+
+    /** Albums taken out of Echo (by folder name). Nothing on the phone is changed. */
+    static Set<String> hiddenAlbums(Context c) {
+        return new HashSet<>(c.getSharedPreferences("gallery", Context.MODE_PRIVATE).getStringSet("hiddenAlbums", new HashSet<>()));
+    }
+
+    static void setHiddenAlbums(Context c, Set<String> s) {
+        c.getSharedPreferences("gallery", Context.MODE_PRIVATE).edit().putStringSet("hiddenAlbums", new HashSet<>(s)).apply();
     }
 
     /** Everything in one list, newest first. */

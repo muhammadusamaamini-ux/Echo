@@ -6,12 +6,12 @@ let vidScanning = null;
 
 async function videoDirs() {
   const info = await api.info();
-  const dirs = L.videoDirs.length ? L.videoDirs : [info.videos, info.downloads];
+  const dirs = (L.videoDirs.length || L.prefs.videoDirsSet) ? L.videoDirs : [info.videos, info.downloads];
   return dirs;
 }
 async function scanVideos(force) {
   if (VIDS && !force) return VIDS;
-  if (!vidScanning) vidScanning = api.scanVideos(await videoDirs()).then((v) => { VIDS = v || []; vidScanning = null; return VIDS; });
+  if (!vidScanning) vidScanning = (async () => { const d = await videoDirs(); return d.length ? api.scanVideos(d) : []; })().then((v) => { VIDS = v || []; vidScanning = null; return VIDS; });
   return vidScanning;
 }
 
@@ -222,7 +222,7 @@ async function deleteVideo(v) {
 async function addVideoFolder() {
   const picked = await api.open({ title: 'Choose a folder with videos', properties: ['openDirectory', 'multiSelections'] });
   if (!picked.length) return;
-  if (!L.videoDirs.length) L.videoDirs.push(...(await videoDirs()));
+  if (!L.videoDirs.length && !L.prefs.videoDirsSet) L.videoDirs.push(...(await videoDirs()));
   for (const d of picked) if (!L.videoDirs.includes(d.path)) L.videoDirs.push(d.path);
   save();
   VIDS = null;
