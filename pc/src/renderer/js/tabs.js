@@ -253,8 +253,11 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // ---------- the window's ✕: ask what to close ----------
-let closeAsking = false;
+let closeAsking = false, closeAskAt = 0;
 api.onCloseAsk(async () => {
+  // ✕ clicked twice quickly (a double-click): quit Echo straight away
+  if (Date.now() - closeAskAt < 700) { closeAskAt = 0; closeTop(); quitEcho(); return; }
+  closeAskAt = Date.now();
   if (closeAsking) return;
   closeAsking = true;
   try {

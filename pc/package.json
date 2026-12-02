@@ -13,7 +13,8 @@
   "dependencies": {
     "electron-updater": "^6.3.9",
     "ffmpeg-static": "^5.2.0",
-    "music-metadata": "^7.14.0"
+    "music-metadata": "^7.14.0",
+    "heic-decode": "^2.1.0"
   },
   "devDependencies": {
     "electron": "^31.7.7",
@@ -77,9 +78,30 @@
           "mov",
           "avi",
           "m4v",
-          "3gp"
+          "3gp",
+          "wmv",
+          "flv",
+          "ts",
+          "mpg",
+          "mpeg"
         ],
         "name": "Video",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "jpg",
+          "jpeg",
+          "png",
+          "webp",
+          "gif",
+          "bmp",
+          "heic",
+          "heif",
+          "avif",
+          "jfif"
+        ],
+        "name": "Photo",
         "role": "Viewer"
       }
     ],

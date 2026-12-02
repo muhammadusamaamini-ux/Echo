@@ -4,7 +4,7 @@ const path = require('path');
 
 const AUDIO = new Set(['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.oga', '.opus', '.wma', '.amr', '.mka', '.weba']);
 const VIDEO = new Set(['.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4v', '.3gp', '.wmv', '.flv', '.ts', '.mpg', '.mpeg']);
-const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif', '.jfif', '.ico']);
+const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif', '.jfif', '.ico', '.heic', '.heif']);
 const SKIP = new Set(['node_modules', '$recycle.bin', 'system volume information', 'appdata', 'windows', 'program files',
   'program files (x86)', '.git']);
 

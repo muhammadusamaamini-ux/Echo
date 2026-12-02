@@ -231,8 +231,13 @@ function photoView(arg) {
       img.removeAttribute('src');
     } else {
       vid.removeAttribute('src'); vid.load();
+      const want = p;
+      if (/\.hei[cf]$/i.test(p.path || '')) { // iPhone photo: shown from a JPG copy Echo makes
+        info.textContent = 'Opening iPhone photo…';
+        api.fileUrl(p.path).then((u) => { if (list[i] !== want) return; if (u) img.src = u; else info.textContent = 'Couldn\'t open this iPhone photo (is it downloaded from OneDrive?).'; });
+      }
       img.onload = () => { info.textContent = `${img.naturalWidth} × ${img.naturalHeight}` + (p.size ? ' · ' + fmtSize(p.size) : '') + (p.mtime ? ' · ' + new Date(p.mtime).toLocaleString() : ''); };
-      img.src = p.url;
+      if (!/\.hei[cf]$/i.test(p.path || '')) img.src = p.url;
     }
     renderTabBar();
   };

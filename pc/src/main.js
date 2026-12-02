@@ -10,6 +10,8 @@ const scan = require('./lib/scan');
 const ff = require('./lib/ffmpeg');
 const ytdl = require('./lib/ytdl');
 const stream = require('./lib/stream');
+const heic = require('./lib/heic');
+const heicDir = () => path.join(app.getPath('userData'), 'heic');
 stream.registerScheme(); // plays MKV, AVI, HEVC… through FFmpeg (must be before the app is ready)
 
 let win = null;
@@ -23,7 +25,7 @@ const tmpDir = () => { const d = path.join(os.tmpdir(), 'echo-pc'); fs.mkdirSync
 function mediaArgs(argv) {
   return argv.slice(1).filter((a) => {
     if (!a || a.startsWith('-')) return false;
-    try { return fs.statSync(a).isFile() && (scan.isAudio(a) || scan.isVideo(a)); } catch (e) { return false; }
+    try { return fs.statSync(a).isFile() && (scan.isAudio(a) || scan.isVideo(a) || scan.isImage(a)); } catch (e) { return false; }
   });
 }
 
@@ -42,7 +44,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function fileInfo(p) {
-  return { path: p, url: pathToFileURL(p).href, name: path.basename(p, path.extname(p)), audio: scan.isAudio(p) };
+  return { path: p, url: pathToFileURL(p).href, name: path.basename(p, path.extname(p)), audio: scan.isAudio(p), image: scan.isImage(p) };
 }
 
 function createWindow() {
@@ -88,6 +90,7 @@ app.whenReady().then(() => {
     });
   pendingFiles = mediaArgs(process.argv).map(fileInfo);
   createWindow();
+  addOpenWithEcho();
   setupUpdates();
 });
 
@@ -124,7 +127,11 @@ ipcMain.handle('dialog:save', async (e, opts) => {
   const r = await dialog.showSaveDialog(win, opts);
   return r.canceled ? null : r.filePath;
 });
-ipcMain.handle('file:url', (e, p) => pathToFileURL(p).href);
+// iPhone (HEIC) photos are shown from a JPG copy Echo makes; everything else straight from the file
+ipcMain.handle('file:url', async (e, p) => {
+  if (heic.isHeic(p)) { const j = await heic.toJpeg(p, heicDir(), nativeImage); return j ? pathToFileURL(j).href : null; }
+  return pathToFileURL(p).href;
+});
 ipcMain.handle('file:mtimes', (e, paths) => paths.map((p) => { try { return fs.statSync(p).mtimeMs; } catch (err) { return 0; } }));
 ipcMain.handle('file:exists', (e, p) => { try { return fs.statSync(p).isFile(); } catch (err) { return false; } });
 ipcMain.handle('file:isDir', (e, p) => { try { return fs.statSync(p).isDirectory(); } catch (err) { return false; } });
@@ -154,6 +161,7 @@ ipcMain.handle('img:thumb', async (e, p, mtime) => {
   try {
     fs.mkdirSync(dir, { recursive: true });
     let img = null;
+    if (heic.isHeic(p)) { const j = await heic.toJpeg(p, heicDir(), nativeImage); if (!j) return null; p = j; }
     try { img = await nativeImage.createThumbnailFromPath(p, { width: 360, height: 360 }); } catch (err) { /* not on this PC */ }
     if (!img || img.isEmpty()) {
       img = nativeImage.createFromPath(p);
@@ -387,3 +395,27 @@ ipcMain.handle('upd:check', async () => {
 });
 ipcMain.handle('upd:download', async () => { if (updater) await updater.downloadUpdate(); return true; });
 ipcMain.handle('upd:install', () => { reallyQuit = true; if (updater) updater.quitAndInstall(false, true); });
+
+
+// ---------- "Open with Echo" when you right-click a photo, video or song in File Explorer ----------
+// Written to the current user's part of the registry (no admin needed); the installer also lists Echo under "Open with".
+function addOpenWithEcho() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const flag = path.join(userData(), 'open-with-' + app.getVersion());
+  if (fs.existsSync(flag)) return;
+  const exe = process.execPath;
+  const exts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif', 'jfif',
+    'mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', '3gp', 'wmv', 'flv', 'ts', 'mpg', 'mpeg',
+    'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma', 'amr'];
+  const lines = ['Windows Registry Editor Version 5.00', ''];
+  const q = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  for (const x of exts) {
+    const key = `HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.${x}\\shell\\OpenWithEcho`;
+    lines.push(`[${key}]`, '@="Open with Echo"', `"Icon"="${q(exe)},0"`, '', `[${key}\\command]`, `@="${q('"' + exe + '" "%1"')}"`, '');
+  }
+  const reg = path.join(tmpDir(), 'open-with-echo.reg');
+  try {
+    fs.writeFileSync(reg, '﻿' + lines.join('\r\n'), 'utf16le');
+    require('child_process').execFile('reg.exe', ['import', reg], { windowsHide: true }, (err) => { if (!err) fs.writeFileSync(flag, '1'); });
+  } catch (e) { /* not this time */ }
+}

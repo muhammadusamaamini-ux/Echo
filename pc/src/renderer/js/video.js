@@ -244,8 +244,10 @@ async function openStream() {
 
 /** Files opened with Echo (double-click, "Open with", drag & drop, Open file). */
 function openFiles(files) {
+  const imageFiles = files.filter((f) => f.image);
   const audioFiles = files.filter((f) => f.audio);
-  const videoFiles = files.filter((f) => !f.audio);
+  const videoFiles = files.filter((f) => !f.audio && !f.image);
+  if (imageFiles.length) openImageFiles(imageFiles);
   if (audioFiles.length) {
     const list = audioFiles.map((f) => {
       const id = 'f:' + f.path.toLowerCase();
@@ -574,4 +576,20 @@ function unmountVideo(silent) {
   window.removeEventListener('mouseup', V.onUp);
   w.remove();
   api.fullscreen(false);
+}
+
+/** Photos opened from File Explorer ("Open with Echo"): one photo shows with the rest of its folder, so ← → go through them. */
+async function openImageFiles(files) {
+  const mk = (f) => ({ path: f.path, url: f.url, name: f.name, folderPath: f.path.replace(/[\\/][^\\/]*$/, ''), size: 0, mtime: 0 });
+  let list = files.map(mk), i = 0;
+  if (files.length === 1) {
+    try {
+      const dir = list[0].folderPath;
+      const all = ((await api.scanImages([dir])) || []).filter((p) => p.folderPath === dir)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      const at = all.findIndex((p) => p.path.toLowerCase() === files[0].path.toLowerCase());
+      if (at >= 0) { list = all; i = at; }
+    } catch (e) { /* just the one photo */ }
+  }
+  go('photo', { list, i });
 }
