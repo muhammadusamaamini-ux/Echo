@@ -73,6 +73,16 @@ jobs:
           set -o pipefail
           npm install --no-audit --no-fund 2>&1 | tee pc-install.log
 
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build Echo's File Explorer previews (EchoThumbs.dll)
+        shell: cmd
+        run: |
+          if not exist bin mkdir bin
+          cl /nologo /O2 /LD /EHsc /DUNICODE /D_UNICODE native\thumbs.cpp /Fe:bin\EchoThumbs.dll /link /DEF:native\thumbs.def ole32.lib shlwapi.lib shell32.lib user32.lib gdi32.lib uuid.lib > native-build.log 2>&1 || (type native-build.log & exit /b 1)
+          type native-build.log
+          dir bin
+
       - name: Get yt-dlp (for YouTube downloads on the PC)
         run: |
           mkdir -p bin
@@ -103,6 +113,7 @@ jobs:
           files: |
             pc/pc-install.log
             pc/pc-build.log
+            pc/native-build.log
           prerelease: true
           make_latest: false
 

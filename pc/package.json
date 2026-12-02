@@ -29,7 +29,10 @@
       "package.json"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "node_modules/heic-decode/**",
+      "node_modules/libheif-js/**",
+      "src/thumbcli.js"
     ],
     "directories": {
       "buildResources": "resources",
@@ -69,40 +72,6 @@
         ],
         "name": "Audio",
         "role": "Viewer"
-      },
-      {
-        "ext": [
-          "mp4",
-          "mkv",
-          "webm",
-          "mov",
-          "avi",
-          "m4v",
-          "3gp",
-          "wmv",
-          "flv",
-          "ts",
-          "mpg",
-          "mpeg"
-        ],
-        "name": "Video",
-        "role": "Viewer"
-      },
-      {
-        "ext": [
-          "jpg",
-          "jpeg",
-          "png",
-          "webp",
-          "gif",
-          "bmp",
-          "heic",
-          "heif",
-          "avif",
-          "jfif"
-        ],
-        "name": "Photo",
-        "role": "Viewer"
       }
     ],
     "publish": [
@@ -120,7 +89,8 @@
         "from": "bin",
         "to": "bin",
         "filter": [
-          "yt-dlp.exe"
+          "yt-dlp.exe",
+          "EchoThumbs.dll"
         ]
       }
     ]

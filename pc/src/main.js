@@ -397,25 +397,88 @@ ipcMain.handle('upd:download', async () => { if (updater) await updater.download
 ipcMain.handle('upd:install', () => { reallyQuit = true; if (updater) updater.quitAndInstall(false, true); });
 
 
-// ---------- "Open with Echo" when you right-click a photo, video or song in File Explorer ----------
-// Written to the current user's part of the registry (no admin needed); the installer also lists Echo under "Open with".
-function addOpenWithEcho() {
+// ---------- File Explorer: "Open with Echo", and previews of iPhone photos and videos ----------
+// All in the current user's part of the registry (no admin needed), done once per Echo version.
+const PHOTO_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif', 'jfif'];
+const VIDEO_EXT = ['mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', '3gp', 'wmv', 'flv', 'ts', 'mpg', 'mpeg'];
+const SONG_EXT = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma', 'amr'];
+// Windows can't preview these by itself (iPhone HEIC photos; HEVC/MKV/AVI videos): Echo's preview maker does
+const PREVIEW_EXT = ['heic', 'heif', 'mov', 'mkv', 'avi', 'flv', 'webm', '3gp', 'm4v', 'wmv', 'ts'];
+const THUMB_CLSID = '{6B3A1C52-8E1F-4C7A-9D2E-5E40EC0A7A11}';
+const THUMB_IFACE = '{e357fccd-a995-4576-b01f-234630154e96}';
+
+function regRun(args) {
+  return new Promise((res) => require('child_process').execFile('reg.exe', args, { windowsHide: true }, (err, out) => res(err ? null : String(out))));
+}
+function regValue(out, name) {
+  if (!out) return null;
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.match(/^\s+(.+?)\s{4}REG_\w+\s{4}(.*)$/) || line.match(/^\s+(.+?)\s{4}REG_\w+\s*$/);
+    if (m && m[1] === name) return m[2] || '';
+  }
+  return null;
+}
+
+async function addOpenWithEcho() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
-  const flag = path.join(userData(), 'open-with-' + app.getVersion());
+  const flag = path.join(userData(), 'explorer-' + app.getVersion());
   if (fs.existsSync(flag)) return;
   const exe = process.execPath;
-  const exts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif', 'jfif',
-    'mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', '3gp', 'wmv', 'flv', 'ts', 'mpg', 'mpeg',
-    'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma', 'amr'];
-  const lines = ['Windows Registry Editor Version 5.00', ''];
   const q = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  for (const x of exts) {
-    const key = `HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.${x}\\shell\\OpenWithEcho`;
-    lines.push(`[${key}]`, '@="Open with Echo"', `"Icon"="${q(exe)},0"`, '', `[${key}\\command]`, `@="${q('"' + exe + '" "%1"')}"`, '');
+  const C = 'HKEY_CURRENT_USER\\Software\\Classes';
+
+  // 1) Give photos and videos back to the app they had before (an earlier Echo made itself the default,
+  //    which put Echo's icon on them instead of their preview). Songs stay with Echo.
+  for (const x of [...PHOTO_EXT, ...VIDEO_EXT]) {
+    const key = `HKCU\\Software\\Classes\\.${x}`;
+    const out = await regRun(['query', key, '/ve']); // the default value (its name is translated on non-English Windows)
+    const m = out && out.match(/REG_\w+\s{4}(.*)/);
+    const cur = m ? m[1].trim() : null;
+    if (cur !== 'Photo' && cur !== 'Video') continue;
+    const backup = regValue(await regRun(['query', key, '/v', cur + '_backup']), cur + '_backup');
+    if (backup) await regRun(['add', key, '/ve', '/d', backup, '/f']);
+    else await regRun(['delete', key, '/ve', '/f']);
   }
-  const reg = path.join(tmpDir(), 'open-with-echo.reg');
+
+  // 2) The preview maker: a copy kept in Echo's own folder (so updating Echo is never blocked by File Explorer using it)
+  let dll = null;
+  try {
+    const src = path.join(process.resourcesPath, 'bin', 'EchoThumbs.dll');
+    if (fs.existsSync(src)) {
+      const dir = path.join(userData(), 'explorer-previews');
+      fs.mkdirSync(dir, { recursive: true });
+      dll = path.join(dir, 'EchoThumbs-' + app.getVersion() + '.dll');
+      if (!fs.existsSync(dll)) fs.copyFileSync(src, dll);
+      fs.writeFileSync(path.join(dir, 'echo-home.txt'), process.resourcesPath, 'utf8');
+      for (const f of fs.readdirSync(dir)) if (/^EchoThumbs-.*\.dll$/.test(f) && path.join(dir, f) !== dll) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* in use until File Explorer restarts */ } }
+    }
+  } catch (e) { dll = null; }
+
+  const lines = ['Windows Registry Editor Version 5.00', ''];
+  // "Open with" list and the right-click "Open with Echo"
+  lines.push(`[${C}\\Echo.Media]`, '@="Echo media file"', '', `[${C}\\Echo.Media\\DefaultIcon]`, `@="${q(exe)},0"`, '',
+    `[${C}\\Echo.Media\\shell\\open\\command]`, `@="${q('"' + exe + '" "%1"')}"`, '');
+  for (const x of [...PHOTO_EXT, ...VIDEO_EXT, ...SONG_EXT]) {
+    const key = `${C}\\SystemFileAssociations\\.${x}\\shell\\OpenWithEcho`;
+    lines.push(`[${key}]`, '@="Open with Echo"', `"Icon"="${q(exe)},0"`, '', `[${key}\\command]`, `@="${q('"' + exe + '" "%1"')}"`, '');
+    lines.push(`[${C}\\.${x}\\OpenWithProgids]`, '"Echo.Media"=hex(0):', '');
+  }
+  if (dll) {
+    lines.push(`[${C}\\CLSID\\${THUMB_CLSID}]`, '@="Echo previews"', '"DisableProcessIsolation"=dword:00000001', '',
+      `[${C}\\CLSID\\${THUMB_CLSID}\\InprocServer32]`, `@="${q(dll)}"`, '"ThreadingModel"="Apartment"', '');
+    for (const x of PREVIEW_EXT) {
+      lines.push(`[${C}\\.${x}\\ShellEx\\${THUMB_IFACE}]`, `@="${THUMB_CLSID}"`, '');
+      lines.push(`[${C}\\SystemFileAssociations\\.${x}\\ShellEx\\${THUMB_IFACE}]`, `@="${THUMB_CLSID}"`, '');
+    }
+  }
+  const reg = path.join(tmpDir(), 'echo-explorer.reg');
   try {
     fs.writeFileSync(reg, '﻿' + lines.join('\r\n'), 'utf16le');
-    require('child_process').execFile('reg.exe', ['import', reg], { windowsHide: true }, (err) => { if (!err) fs.writeFileSync(flag, '1'); });
+    const ok = await regRun(['import', reg]);
+    if (ok !== null) {
+      fs.writeFileSync(flag, '1');
+      // tell File Explorer the file types changed (new icons and previews)
+      require('child_process').execFile('ie4uinit.exe', ['-show'], { windowsHide: true }, () => {});
+    }
   } catch (e) { /* not this time */ }
 }

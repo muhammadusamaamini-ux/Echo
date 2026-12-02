@@ -1,0 +1,4 @@
+LIBRARY EchoThumbs
+EXPORTS
+  DllGetClassObject PRIVATE
+  DllCanUnloadNow PRIVATE
