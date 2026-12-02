@@ -13,6 +13,14 @@ async function scanPhotos(force) {
   return PICS;
 }
 
+/** Opens an item from a mixed list: videos in Echo's video player (← → seek, ↑ ↓ volume, hover preview), photos in the photo viewer. */
+function openMedia(list, i) {
+  const p = list[i];
+  if (p.video) { const vids = list.filter((x) => x.video); go('video', { list: vids, i: vids.indexOf(p) }); return; }
+  const pics = list.filter((x) => !x.video);
+  go('photo', { list: pics, i: pics.indexOf(p) });
+}
+
 /** Photos and videos together (videos carry video: true), like a phone's gallery. */
 async function scanMedia(force) {
   const [pics, vids] = await Promise.all([scanPhotos(force), scanVideos(force)]);
@@ -113,7 +121,7 @@ function photoGrid(ps) {
       title: p.name,
       onclick: () => {
         if (PSEL.on) { if (PSEL.paths.has(p.path)) PSEL.paths.delete(p.path); else PSEL.paths.add(p.path); cell.classList.toggle('sel'); updateSelBar(); return; }
-        go('photo', { list: ps, i });
+        openMedia(ps, i);
       },
       oncontextmenu: (e) => photoMenu(e, ps, i),
     }, pic, PSEL.on ? tick : null, el('div.name', p.name));
@@ -142,9 +150,8 @@ function updateSelBar() { const b = $('.pselbar'); if (b) b._n.textContent = Str
 function photoMenu(e, ps, i) {
   const p = ps[i];
   menu(e, [
-    ['Open', () => go('photo', { list: ps, i })],
-    ...(p.video ? [['Play in the video player', () => go('video', { list: ps.filter((x) => x.video), i: ps.filter((x) => x.video).indexOf(p) })],
-      ['Edit video', () => go('veditor', { files: [p.path] })]]
+    [p.video ? 'Play' : 'Open', () => openMedia(ps, i)],
+    ...(p.video ? [['Edit video', () => go('veditor', { files: [p.path] })]]
       : [['Edit', () => go('peditor', { path: p.path })], ['Make a collage with it…', () => go('collage', { photos: [p.path] })]]),
     ['Show in folder', () => api.showInFolder(p.path)],
     '-',
@@ -320,7 +327,7 @@ function galleryView() {
         let pic;
         if (p.video) { pic = el('div.pthumb.vthumb', { style: { background: grad(p.name) } }); const badge = el('div.pdur', '▶'); lazyThumb(pic, p, false, badge); pic.appendChild(badge); }
         else pic = thumbImg(p);
-        grid.appendChild(el('div.card.pcell', { title: p.name, onclick: () => go('photo', { list, i: idx }), oncontextmenu: (e) => photoMenu(e, list, idx) }, pic, el('div.name', p.name)));
+        grid.appendChild(el('div.card.pcell', { title: p.name, onclick: () => openMedia(list, idx), oncontextmenu: (e) => photoMenu(e, list, idx) }, pic, el('div.name', p.name)));
       }
       if (at >= list.length) sentinel.remove();
     };

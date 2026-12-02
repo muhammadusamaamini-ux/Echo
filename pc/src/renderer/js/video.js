@@ -288,13 +288,16 @@ function mountVideo(list, i) {
     if (PV.busy || PV.want == null) return;
     const t = PV.want; PV.want = null; PV.busy = true;
     try {
-      if (V.stream) { // played through Echo's converter: FFmpeg makes the picture
+      const it = V.list && V.list[V.i];
+      const quick = !V.stream && pvVid.readyState >= 1 && !pvVid.error;
+      if (!quick && (V.stream || (it && it.path))) { // converted, or the quick way can't read this file: FFmpeg makes the picture
         const key = Math.round(t / 2) * 2;
         let url = PV.cache.get(key);
-        if (!url) { url = await api.previewFrame(V.stream.path, key); if (url) PV.cache.set(key, url); }
+        if (!url) { url = await api.previewFrame(V.stream ? V.stream.path : it.path, key); if (url) PV.cache.set(key, url); }
         if (url) await new Promise((res) => { const im = new Image(); im.onload = () => { pvDraw(im, im.naturalWidth, im.naturalHeight); res(); }; im.onerror = res; im.src = url; });
-      } else if (pvVid.readyState >= 1) {
-        await new Promise((res) => { const done = () => { pvVid.removeEventListener('seeked', done); pvDraw(pvVid, pvVid.videoWidth, pvVid.videoHeight); res(); }; pvVid.addEventListener('seeked', done); pvVid.currentTime = t; setTimeout(done, 800); });
+      } else if (quick) {
+        let ok = false;
+        await new Promise((res) => { const done = () => { pvVid.removeEventListener('seeked', done); if (ok) return; ok = true; pvDraw(pvVid, pvVid.videoWidth, pvVid.videoHeight); res(); }; pvVid.addEventListener('seeked', done); pvVid.currentTime = t; setTimeout(done, 1500); });
       }
     } catch (e) { /* no picture this time */ }
     PV.busy = false;
