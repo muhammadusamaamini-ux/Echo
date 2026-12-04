@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('echo', {
   streamInfo: call('stream:info'),
   streamStop: call('stream:stop'),
   onCloseAsk: on('app:closeAsk'),
+  onQuitNow: on('app:quitNow'),
   quitApp: call('app:quit'),
   minimizeApp: call('app:minimize'),
   onFfProgress: on('ff:progress'),

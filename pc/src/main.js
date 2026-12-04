@@ -75,6 +75,17 @@ function createWindow() {
     e.preventDefault();
     win.webContents.send('app:closeAsk');
   });
+  // Double-click on the window's ✕: Windows doesn't send a second "close" for it, so catch the double-click itself
+  // (WM_NCLBUTTONDBLCLK on HTCLOSE) and quit Echo completely.
+  if (process.platform === 'win32') {
+    win.hookWindowMessage(0x00A3, (wParam) => {
+      let hit = 0;
+      try { hit = wParam.length >= 8 ? Number(wParam.readBigUInt64LE(0)) : wParam.readUInt32LE(0); } catch (e) { return; }
+      if (hit !== 20) return; // 20 = the ✕ button
+      win.webContents.send('app:quitNow'); // Echo saves where you are, then quits
+      setTimeout(() => { reallyQuit = true; app.quit(); }, 1500); // in case the page doesn't answer
+    });
+  }
   win.on('enter-full-screen', () => win.webContents.send('fullscreen', true));
   win.on('leave-full-screen', () => win.webContents.send('fullscreen', false));
 }

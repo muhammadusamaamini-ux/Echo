@@ -278,6 +278,8 @@ api.onCloseAsk(async () => {
   }
 });
 
+api.onQuitNow(() => { closeTop(); quitEcho(); }); // double-click on the window's ✕
+
 function quitEcho() {
   try { if (NAV.view === 'video' && V.savePos) V.savePos(); } catch (e) { /* ignore */ }
   try { api.saveLibrary(L); } catch (e) { /* ignore */ }
