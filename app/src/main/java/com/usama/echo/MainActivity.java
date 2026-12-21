@@ -560,6 +560,7 @@ public class MainActivity extends Activity {
         Library lib = Library.get(this);
         List<Library.Playlist> recent = lib.recentFolders(4);
         List<Library.Playlist> top = lib.visibleChildren(null);
+        homeBox.addView(homeTopRow());
         if (top.isEmpty() && recent.isEmpty()) {
             TextView empty = Ui.text(this, "Welcome to Echo.\n\nTap + to add music from a Google Drive folder, "
                     + "a YouTube playlist, or your phone.", 16, Ui.SUB, false);
@@ -591,6 +592,38 @@ public class MainActivity extends Activity {
         cards.addView(newFolderCard());
         hs.addView(cards);
         homeBox.addView(hs);
+    }
+
+    /** Top of Home: the last song (carry on where you stopped) and Downloads (with progress). */
+    private View homeTopRow() {
+        LinearLayout box = Ui.column(this);
+        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), 0);
+        String[] last = Resume.last(this);
+        if (last != null) {
+            LinearLayout card = Ui.row(this);
+            card.setBackground(Ui.glass(this, 16));
+            card.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+            TextView play = Ui.text(this, "▶", 22, Ui.TEXT, true);
+            play.setGravity(Gravity.CENTER);
+            play.setBackground(Ui.accentGrad(Ui.dp(this, 22)));
+            card.addView(play, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+            LinearLayout txt = Ui.column(this);
+            txt.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            txt.addView(Ui.line(this, "Last played", 12, Ui.SUB, false));
+            txt.addView(Ui.line(this, last[0].isEmpty() ? "Your last song" : last[0], 16, Ui.TEXT, true));
+            txt.addView(Ui.line(this, "Carry on from " + last[1], 12, Ui.DIM, false));
+            card.addView(txt, Ui.weight());
+            card.setOnClickListener(v -> Hub.with(this, c -> Resume.restore(this, c, true)));
+            box.addView(card);
+        }
+        LinearLayout pills = Ui.row(this);
+        pills.setPadding(0, Ui.dp(this, 10), 0, 0);
+        int n = Downloads.active(this);
+        TextView dl = Ui.pill(this, n > 0 ? "⬇ Downloads · " + n + " in progress" : "⬇ Downloads", n > 0);
+        dl.setOnClickListener(v -> startActivity(new Intent(this, DownloadsActivity.class)));
+        pills.addView(dl);
+        box.addView(pills);
+        return box;
     }
 
     private LinearLayout.LayoutParams tileLp() {
@@ -879,6 +912,7 @@ public class MainActivity extends Activity {
         m.getMenu().add(0, 1, 0, "Import music");
         m.getMenu().add(0, 2, 1, "New folder");
         m.getMenu().add(0, 3, 2, "Download from YouTube link");
+        m.getMenu().add(0, 6, 3, "Downloads (progress)");
         m.getMenu().add(0, 4, 3, "Audio editor (cut, trim, join…)");
         m.getMenu().add(0, 5, 4, "Video editor");
         m.setOnMenuItemClickListener(item -> {
@@ -886,6 +920,7 @@ public class MainActivity extends Activity {
             else if (item.getItemId() == 4) startActivity(new Intent(this, AudioEditorActivity.class));
             else if (item.getItemId() == 5) startActivity(new Intent(this, EditorActivity.class));
             else if (item.getItemId() == 3) Saver.askLink(this, null);
+            else if (item.getItemId() == 6) startActivity(new Intent(this, DownloadsActivity.class));
             else Folders.newFolder(this, null, f -> { refresh(); openPlaylist(f); });
             return true;
         });

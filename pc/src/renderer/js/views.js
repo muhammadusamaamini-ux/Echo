@@ -39,6 +39,7 @@ function render() {
   else if (v === 'veditor') videoEditorView(NAV.arg);
   else if (v === 'aeditor') audioEditorView(NAV.arg);
   else if (v === 'gallery') galleryView();
+  else if (v === 'downloads') downloadsView();
   else if (v === 'photos') photosView(NAV.arg);
   else if (v === 'photo') photoView(NAV.arg);
   else if (v === 'peditor') photoEditorView(NAV.arg);
@@ -307,8 +308,18 @@ async function showHidden() {
 function homeView() {
   const recent = recentFolders(6), top = visibleChildren(null);
   const h = el('div.head', el('h1.grad', greeting()),
-    el('button.btn', { onclick: showImport }, '+ Import music'), el('button.btn', { onclick: () => newFolder(null) }, 'New folder'));
+    el('button.btn', { onclick: showImport }, '+ Import music'), el('button.btn', { onclick: () => newFolder(null) }, 'New folder'),
+    el('button.btn', { onclick: () => go('downloads') }, '⬇ Downloads' + (dlActive() ? ' · ' + dlActive() + ' in progress' : '')));
   main.appendChild(h);
+  // Last played: carry on where you stopped
+  const lq = L.prefs.lastQueue;
+  const lastSong = lq && lq.ids && song(lq.ids[(lq.order || [])[lq.pos] ?? lq.pos]);
+  if (lastSong) {
+    const playing = P.song && P.song.id === lastSong.id && !audio.paused;
+    main.appendChild(el('div.lastplayed.glass', { onclick: () => { if (!P.song) restoreState(); if (audio.paused) togglePlay(); } },
+      el('div.lpbtn', playing ? '❚❚' : '▶'),
+      el('div', el('div.sub', 'Last played'), el('b', lastSong.title), el('div.dim', (lastSong.artist || '') + ' · carry on from ' + fmtTime(lq.at || 0)))));
+  }
   if (!top.length && !L.songs.length) {
     main.appendChild(el('div.empty', { html: 'Welcome to <b>Echo</b> for Windows.<br><br>Add music from a <b>folder on this PC</b>, a <b>Google Drive</b> folder or a <b>YouTube playlist</b>.<br>Play your videos in <b>Videos</b>, and edit with the <b>Video editor</b> and <b>Audio editor</b>.' }),
       el('div.row', { style: { justifyContent: 'center' } }, el('button.btn.primary', { onclick: showImport }, 'Import music')));

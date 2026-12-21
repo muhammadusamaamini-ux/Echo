@@ -378,3 +378,17 @@ input[type=color] { width: 30px; height: 30px; border: 0; padding: 0; background
 .cllay svg rect, .cllay svg polygon { fill: rgba(160,150,255,.6); stroke: #12121f; stroke-width: .8; }
 .cllay svg .card { fill: rgba(255,255,255,.85); stroke: rgba(0,0,0,.4); }
 .cllay.on svg rect, .cllay.on svg polygon { fill: rgba(0,229,255,.65); }
+
+/* Downloads page and Last played */
+.dllist { display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.dlitem { padding: 12px 14px; border-radius: 14px; }
+.dlitem .dlhead { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.dlitem .dlname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlitem .dlstat { font-size: 12px; opacity: .8; margin-top: 6px; word-break: break-all; }
+.dlitem.ok .dlstat { color: var(--glow, #7df9ff); }
+.dlitem.err .dlstat { color: #ff8a80; }
+.dlitem .bar { margin-top: 8px; }
+.nav .badge { margin-left: auto; background: var(--accent, #00d2ff); color: #000; border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+.lastplayed { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; cursor: pointer; max-width: 520px; margin: 6px 0 4px; }
+.lastplayed .lpbtn { width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: linear-gradient(135deg, #00d2ff, #9d4edd); color: #fff; flex: none; }
+.lastplayed b { display: block; font-size: 15px; }

@@ -64,6 +64,7 @@
         <activity android:name=".PhotoEditorActivity" android:exported="false" />
         <activity android:name=".CollageActivity" android:exported="false" />
         <activity android:name=".BinActivity" android:exported="false" />
+        <activity android:name=".DownloadsActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".AudioEditorActivity" android:exported="false" />
         <activity
             android:name=".EditorActivity"

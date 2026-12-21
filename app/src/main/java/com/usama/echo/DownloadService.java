@@ -62,6 +62,7 @@ public class DownloadService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        Downloads.serviceAlive = true;
         nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Downloads",
@@ -99,12 +100,13 @@ public class DownloadService extends Service {
 
     @Override
     public void onDestroy() {
+        Downloads.serviceAlive = false;
         worker.shutdownNow();
         super.onDestroy();
     }
 
     private static final class Job {
-        final String videoId, title, author, videoUrl, audioUrl;
+        final String videoId, title, author, videoUrl, audioUrl, dlId;
         final boolean audioOnly;
         final long duration;
 
@@ -116,6 +118,7 @@ public class DownloadService extends Service {
             audioUrl = i.getStringExtra("audioUrl");
             audioOnly = i.getBooleanExtra("audioOnly", true);
             duration = i.getLongExtra("duration", 0);
+            dlId = i.getStringExtra("dlId");
         }
     }
 
@@ -123,7 +126,7 @@ public class DownloadService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
         PendingIntent open = PendingIntent.getActivity(this, 41,
-                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                new Intent(this, DownloadsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return b.setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOnlyAlertOnce(true)
@@ -134,6 +137,7 @@ public class DownloadService extends Service {
     private long lastShown;
 
     private void progress(Job job, String step, long done, long total) {
+        if (job.dlId != null) Downloads.progress(this, job.dlId, step, done, total); // the Downloads screen
         long now = System.currentTimeMillis();
         if (now - lastShown < 700 && done < total) return;
         lastShown = now;
@@ -197,8 +201,8 @@ public class DownloadService extends Service {
         long done = 0, total = -1;
         try (OutputStream os = new FileOutputStream(to)) {
             byte[] buf = new byte[65536];
+            int tries = 0;
             while (total < 0 || done < total) {
-                int tries = 0;
                 while (true) {
                     HttpURLConnection con = null;
                     long start = done;
@@ -217,6 +221,7 @@ public class DownloadService extends Service {
                         try (InputStream in = con.getInputStream()) {
                             int r;
                             while ((r = in.read(buf)) > 0) {
+                                if (cancelled(job)) throw new IOException("Cancelled");
                                 os.write(buf, 0, r);
                                 done += r;
                                 progress(job, step, done, total);
@@ -225,10 +230,14 @@ public class DownloadService extends Service {
                         if (code == 200 || total < 0) total = done; // whole file came in one go
                         break;
                     } catch (IOException e) {
-                        if (done != start) throw e; // part of a piece was written; can't safely retry
-                        if (++tries >= 4) throw e;
+                        // The connection dropped: carry on from the last byte received (nothing is lost).
+                        // It keeps trying for about 2 minutes without progress, e.g. while the phone switches networks.
+                        if (cancelled(job)) throw new IOException("Cancelled");
+                        if (done != start) tries = 0;
+                        if (++tries >= 8) throw new IOException("The internet connection dropped (" + e.getMessage() + ")");
+                        progress(job, step + " (reconnecting…)", done, total);
                         try {
-                            Thread.sleep(1500L * tries);
+                            Thread.sleep(Math.min(30000L, 2000L * tries));
                         } catch (InterruptedException ie) {
                             throw new IOException("Cancelled");
                         }
@@ -269,6 +278,12 @@ public class DownloadService extends Service {
     }
 
     /** Rewrites YouTube's streaming files as normal MP4/M4A files (and joins video + sound). */
+    private boolean cancelled(Job job) {
+        if (job.dlId == null) return false;
+        Downloads.D d = Downloads.get(this, job.dlId);
+        return d != null && d.cancel;
+    }
+
     private static boolean remux(File video, File audio, File out) {
         MediaMuxer mux = null;
         MediaExtractor ve = null, ae = null;
@@ -418,6 +433,11 @@ public class DownloadService extends Service {
     }
 
     private void finished(Job job, Uri saved, boolean audio, Throwable error) {
+        if (job.dlId != null) {
+            String why = error == null ? null : (error.getMessage() == null ? "Download failed" : error.getMessage());
+            Downloads.finish(this, job.dlId, saved == null ? null : saved.toString(), error == null && saved == null ? "Couldn't save it" : why);
+            if (error != null && "Cancelled".equals(error.getMessage())) return; // you cancelled it: no "failed" alert
+        }
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
         b.setAutoCancel(true).setContentTitle(job.title);

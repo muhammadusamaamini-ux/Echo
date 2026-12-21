@@ -223,8 +223,14 @@ function restoreState() {
   const q = L.prefs.lastQueue;
   if (!q || !q.ids) return;
   const list = q.ids.map(song).filter(Boolean);
-  if (!list.length || list.length !== q.ids.length) return;
-  P.queue = list; P.order = q.order || list.map((_, i) => i); P.pos = Math.min(q.pos || 0, P.order.length - 1);
+  if (!list.length) return;
+  let order = q.order || list.map((_, i) => i), pos = q.pos || 0;
+  if (list.length !== q.ids.length) { // some songs were removed since: keep the rest, starting at the same song if it's still there
+    const cur = q.ids[order[pos] ?? pos];
+    order = list.map((_, i) => i);
+    pos = Math.max(0, list.findIndex((s) => s.id === cur));
+  }
+  P.queue = list; P.order = order; P.pos = Math.min(pos, P.order.length - 1);
   P.shuffle = !!q.shuffle; P.repeat = q.repeat || 'off';
   loadCurrent(false, q.at || 0);
   updateButtons();

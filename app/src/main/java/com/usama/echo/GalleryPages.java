@@ -422,6 +422,7 @@ final class GalleryPages {
         item(col, "🎚", "Audio editor", "Cut, trim, join, fade", v -> a.startActivity(new Intent(a, AudioEditorActivity.class)));
         section(col, "PHOTOS AND VIDEOS");
         item(col, "🗑", "Bin", "Deleted photos and videos (30 days)", v -> a.startActivity(new Intent(a, BinActivity.class)));
+        item(col, "⬇", "Downloads", "YouTube downloads: progress, finished and failed", v -> a.startActivity(new Intent(a, DownloadsActivity.class)));
         item(col, "🎞", "Videos by folder", "With sort and filter", v -> host.openMusic(1));
         item(col, "🗂", "Removed albums", "Albums you took out of Echo (files untouched)", v -> removedAlbums());
         section(col, "MUSIC");

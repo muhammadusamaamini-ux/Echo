@@ -20,6 +20,13 @@ import java.util.List;
 /** Plays the music in the background, with the notification and lock-screen controls. */
 public class PlaybackService extends MediaSessionService {
     private MediaSession session;
+    private final android.os.Handler saver = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable saveTick = new Runnable() {
+        @Override public void run() {
+            if (session != null) Resume.save(PlaybackService.this, session.getPlayer());
+            saver.postDelayed(this, 5000);
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -36,6 +43,10 @@ public class PlaybackService extends MediaSessionService {
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        player.addListener(new Player.Listener() { // remember what was playing, so Echo can carry on after Android closes it
+            @Override public void onEvents(Player p, Player.Events e) { Resume.save(PlaybackService.this, p); }
+        });
+        saver.postDelayed(saveTick, 5000);
         session = new MediaSession.Builder(this, player)
                 .setSessionActivity(pi)
                 .setCallback(new Callback())
@@ -57,7 +68,9 @@ public class PlaybackService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        saver.removeCallbacksAndMessages(null);
         if (session != null) {
+            Resume.save(this, session.getPlayer());
             session.getPlayer().release();
             session.release();
             session = null;

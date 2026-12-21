@@ -156,7 +156,9 @@ final class Saver {
                 .setTitle(title)
                 .setItems(labels, (d, which) -> {
                     Choice c = choices.get(which);
+                    Downloads.D dl = Downloads.add(a, videoId, title, c.audioOnly); // shows in Downloads
                     Intent job = new Intent(a, DownloadService.class)
+                            .putExtra("dlId", dl.id)
                             .putExtra("videoId", videoId)
                             .putExtra("title", title)
                             .putExtra("author", author)
@@ -167,8 +169,8 @@ final class Saver {
                     if (Build.VERSION.SDK_INT >= 26) a.startForegroundService(job);
                     else a.startService(job);
                     Toast.makeText(a, c.audioOnly
-                            ? "Downloading audio… It will appear in your Echo songs."
-                            : "Downloading video… It will be in your Movies › Echo folder.", Toast.LENGTH_LONG).show();
+                            ? "Downloading audio… See it in Downloads. It will appear in your Echo songs."
+                            : "Downloading video… See it in Downloads. It will be in your Movies › Echo folder.", Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

@@ -2,6 +2,8 @@
 'use strict';
 
 const FEATURES = [
+  ['⬇ Downloads', ['Downloads page (sidebar and Home): every YouTube download with its progress, finished ones (Play / Show in folder) and failed ones (Try again)',
+    'A download cut off when Echo closed shows as stopped, so you always know', 'Home shows your Last played song: click to carry on from where you stopped']],
   ['🖼 Gallery', ['Echo is also your gallery: Photos shows every photo and video by day (Today, Yesterday…), with a Camera & screenshots filter',
     'Albums: every folder with photos and videos together, camera folders first', 'Videos play right in the viewer; "Video player" opens the full player',
     'Choose where Echo opens (Photos, Albums, Music or Videos) in About', 'iPhone photos (.heic) open in Echo, even without Windows\' HEIF extension', 'Right-click a photo, video or song in File Explorer → "Open with Echo"', 'File Explorer shows previews of iPhone photos (.heic) and videos Windows can\'t preview (iPhone .MOV, .mkv, .avi…), made by Echo', 'Double-click the window ✕ to quit Echo at once (one click still asks what to close)', '+ Photo folder adds a folder; − Remove folder (or right-click an album) takes it out of Echo only — your files stay on the PC']],
@@ -200,6 +202,7 @@ document.addEventListener('drop', async (e) => {
   renderSideFolders();
   go(startView());
   restoreState();
+  dlStartup();
   const pending = await api.pendingFiles();
   if (pending.length) openFiles(pending);
   api.onOpenFiles(openFiles);

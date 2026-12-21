@@ -50,6 +50,7 @@ final class Hub {
         f.addListener(() -> {
             try {
                 controller = f.get();
+                Resume.restoreOnce(app, controller); // the last song, ready to carry on
                 r.run(controller);
             } catch (Exception e) {
                 future = null;
