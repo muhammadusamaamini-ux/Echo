@@ -92,15 +92,15 @@ public class NowPlayingActivity extends Activity implements Player.Listener {
         LinearLayout ctr = Ui.row(this);
         ctr.setGravity(Gravity.CENTER);
         ctr.setPadding(0, Ui.dp(this, 16), 0, 0);
-        shuffle = Ui.icon(this, R.drawable.ic_shuffle, 40, Ui.SUB);
-        ImageButton prev = Ui.icon(this, R.drawable.ic_prev, 48, Ui.TEXT);
-        play = Ui.icon(this, R.drawable.ic_play, 68, 0xFF000000);
-        Ui.ripple(play, Ui.TEXT, Ui.dp(this, 34));
-        ImageButton next = Ui.icon(this, R.drawable.ic_next, 48, Ui.TEXT);
-        repeat = Ui.icon(this, R.drawable.ic_repeat, 40, Ui.SUB);
+        shuffle = Ui.icon(this, R.drawable.ic_shuffle, 36, Ui.SUB);
+        ImageButton prev = Ui.icon(this, R.drawable.ic_prev, 44, Ui.TEXT);
+        play = Ui.icon(this, R.drawable.ic_play, 64, 0xFF000000);
+        Ui.ripple(play, Ui.TEXT, Ui.dp(this, 32));
+        ImageButton next = Ui.icon(this, R.drawable.ic_next, 44, Ui.TEXT);
+        repeat = Ui.icon(this, R.drawable.ic_repeat, 36, Ui.SUB);
         // back / forward 10 seconds, beside previous and next (hold for 30)
-        android.widget.FrameLayout back10 = SkipButton.make(this, false, 46, () -> c);
-        android.widget.FrameLayout fwd10 = SkipButton.make(this, true, 46, () -> c);
+        android.widget.FrameLayout back10 = SkipButton.make(this, false, 44, () -> c);
+        android.widget.FrameLayout fwd10 = SkipButton.make(this, true, 44, () -> c);
         ctr.addView(shuffle);
         ctr.addView(spacer());
         ctr.addView(prev);
