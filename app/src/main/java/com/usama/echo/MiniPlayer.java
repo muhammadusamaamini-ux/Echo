@@ -77,9 +77,9 @@ final class MiniPlayer implements Player.Listener {
         playBtn = Ui.icon(a, R.drawable.ic_play, 46, 0xFF1A1446);
         playBtn.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33000000),
                 Ui.round(Ui.TEXT, Ui.dp(a, 23)), null));
+        row.addView(SkipButton.make(a, false, 38, () -> controller)); // back 10 s
         row.addView(playBtn);
-        android.view.View gap = new android.view.View(a);
-        row.addView(gap, new LinearLayout.LayoutParams(Ui.dp(a, 4), 1));
+        row.addView(SkipButton.make(a, true, 38, () -> controller)); // forward 10 s
         ImageButton next = Ui.icon(a, R.drawable.ic_next, 44, Ui.TEXT);
         row.addView(next);
         ImageButton close = Ui.icon(a, R.drawable.ic_close, 40, Ui.SUB);

@@ -2,6 +2,7 @@
 'use strict';
 
 const FEATURES = [
+  ['⏩ Skip', ['⟲10 and 10⟳ buttons beside Previous/Next in the player and Now Playing: jump 10 seconds (right-click / hold on the phone for 30)']],
   ['⬇ Downloads', ['Downloads page (sidebar and Home): every YouTube download with its progress, finished ones (Play / Show in folder) and failed ones (Try again)',
     'A download cut off when Echo closed shows as stopped, so you always know', 'Home shows your Last played song: click to carry on from where you stopped']],
   ['🖼 Gallery', ['Echo is also your gallery: Photos shows every photo and video by day (Today, Yesterday…), with a Camera & screenshots filter',

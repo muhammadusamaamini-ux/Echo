@@ -92,17 +92,24 @@ public class NowPlayingActivity extends Activity implements Player.Listener {
         LinearLayout ctr = Ui.row(this);
         ctr.setGravity(Gravity.CENTER);
         ctr.setPadding(0, Ui.dp(this, 16), 0, 0);
-        shuffle = Ui.icon(this, R.drawable.ic_shuffle, 48, Ui.SUB);
-        ImageButton prev = Ui.icon(this, R.drawable.ic_prev, 56, Ui.TEXT);
-        play = Ui.icon(this, R.drawable.ic_play, 72, 0xFF000000);
-        Ui.ripple(play, Ui.TEXT, Ui.dp(this, 36));
-        ImageButton next = Ui.icon(this, R.drawable.ic_next, 56, Ui.TEXT);
-        repeat = Ui.icon(this, R.drawable.ic_repeat, 48, Ui.SUB);
+        shuffle = Ui.icon(this, R.drawable.ic_shuffle, 40, Ui.SUB);
+        ImageButton prev = Ui.icon(this, R.drawable.ic_prev, 48, Ui.TEXT);
+        play = Ui.icon(this, R.drawable.ic_play, 68, 0xFF000000);
+        Ui.ripple(play, Ui.TEXT, Ui.dp(this, 34));
+        ImageButton next = Ui.icon(this, R.drawable.ic_next, 48, Ui.TEXT);
+        repeat = Ui.icon(this, R.drawable.ic_repeat, 40, Ui.SUB);
+        // back / forward 10 seconds, beside previous and next (hold for 30)
+        android.widget.FrameLayout back10 = SkipButton.make(this, false, 46, () -> c);
+        android.widget.FrameLayout fwd10 = SkipButton.make(this, true, 46, () -> c);
         ctr.addView(shuffle);
         ctr.addView(spacer());
         ctr.addView(prev);
         ctr.addView(spacer());
+        ctr.addView(back10);
+        ctr.addView(spacer());
         ctr.addView(play);
+        ctr.addView(spacer());
+        ctr.addView(fwd10);
         ctr.addView(spacer());
         ctr.addView(next);
         ctr.addView(spacer());
@@ -148,7 +155,7 @@ public class NowPlayingActivity extends Activity implements Player.Listener {
 
     private android.view.View spacer() {
         android.view.View v = new android.view.View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 10), 1));
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f)); // share the spare width evenly
         return v;
     }
 

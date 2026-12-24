@@ -153,9 +153,9 @@ function openNowPlaying() {
       el('div.seek', { style: { marginTop: '24px' } }, el('span#npPos', '0:00'),
         el('input#npSeek.fill', { type: 'range', min: 0, max: 1000, value: 0 }), el('span#npDur', '0:00')),
       el('div.row', { style: { marginTop: '14px', justifyContent: 'center' } },
-        iconBtn('shuffle', 'Shuffle', toggleShuffle), iconBtn('prev', 'Previous', prev),
+        iconBtn('shuffle', 'Shuffle', toggleShuffle), iconBtn('prev', 'Previous', prev), iconBtn('back10', 'Back 10 seconds', () => skipBy(-10)),
         el('button.play#npPlay', { onclick: togglePlay, style: { width: '58px', height: '58px' } }, icon('play')),
-        iconBtn('next', 'Next', () => next(false)), iconBtn('repeat', 'Repeat', cycleRepeat)),
+        iconBtn('fwd10', 'Forward 10 seconds', () => skipBy(10)), iconBtn('next', 'Next', () => next(false)), iconBtn('repeat', 'Repeat', cycleRepeat)),
       el('h2', 'Up next'), el('div.queue#npQueue')));
   document.body.appendChild(v);
   const r = $('#npSeek');
@@ -255,6 +255,16 @@ audio.addEventListener('error', () => {
 $('#pPlay').onclick = togglePlay;
 $('#pNext').onclick = () => next(false);
 $('#pPrev').onclick = prev;
+/** Jump back or forward in the song (the ⟲10 / 10⟳ buttons; right-click for 30 s). */
+function skipBy(sec) {
+  if (!P.song || !isFinite(audio.duration)) return;
+  audio.currentTime = Math.max(0, Math.min(audio.duration - 0.5, audio.currentTime + sec));
+  updateBar();
+}
+$('#pBack10').onclick = () => skipBy(-10);
+$('#pFwd10').onclick = () => skipBy(10);
+$('#pBack10').oncontextmenu = (e) => { e.preventDefault(); skipBy(-30); toast('−30 seconds'); };
+$('#pFwd10').oncontextmenu = (e) => { e.preventDefault(); skipBy(30); toast('+30 seconds'); };
 $('#pShuffle').onclick = toggleShuffle;
 $('#pRepeat').onclick = cycleRepeat;
 $('#pClose').onclick = closePlayer;
